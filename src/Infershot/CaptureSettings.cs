@@ -10,16 +10,22 @@ namespace Infershot;
 internal sealed record CaptureSettings(
     string Folder, string Format, int Quality, string FilenameMask, bool Copy,
     FontFamily Font, double FontPoints, MarkupOptions Markup, GalleryOptions Gallery,
-    Shortcut Capture, Shortcut Manager, Shortcut Save, Shortcut Cancel)
+    Shortcut Capture, Shortcut Manager, Shortcut Save, Shortcut Cancel, IReadOnlySet<Tool> ToolbarTools)
 {
-    public static string DefaultPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "Infershot", "config.json");
+    public static string UserStateFolder => Path.Combine(
+        Environment.GetEnvironmentVariable("LOCALAPPDATA") ??
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Infershot");
+    public static string DefaultPath => Path.Combine(UserStateFolder, "config.json");
 
     public static CaptureSettings Load(string path)
     {
         using var document = JsonDocument.Parse(File.Exists(path) ? File.ReadAllText(path) : "{}");
-        var root = document.RootElement;
+        return Parse(document.RootElement);
+    }
+
+    private static CaptureSettings Parse(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object) throw new FormatException("Invalid configuration object.");
         var text = Property(root, "text");
         var hotkeys = Property(root, "hotkeys");
 
@@ -50,7 +56,20 @@ internal sealed record CaptureSettings(
                 Property(gallery, "show_sheets").ValueKind != JsonValueKind.False),
             capture, manager,
             Shortcut.Parse(String(hotkeys, "save", "Enter")),
-            Shortcut.Parse(String(hotkeys, "cancel", "Escape")));
+            Shortcut.Parse(String(hotkeys, "cancel", "Escape")), LoadToolbar(root));
+    }
+
+    private static IReadOnlySet<Tool> LoadToolbar(JsonElement root)
+    {
+        var tools = Property(Property(root, "toolbar"), "tools");
+        if (tools.ValueKind == JsonValueKind.Undefined)
+            return AnnotationToolbar.BuiltInTools.Select(entry => entry.Tool).ToHashSet();
+        if (tools.ValueKind != JsonValueKind.Array)
+            throw new FormatException("Toolbar tools must be a list of tool names.");
+        var keys = tools.EnumerateArray().Where(value => value.ValueKind == JsonValueKind.String)
+            .Select(value => value.GetString()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return AnnotationToolbar.BuiltInTools.Select(entry => entry.Tool)
+            .Where(tool => keys.Contains(AnnotationToolbar.ToolKey(tool))).ToHashSet();
     }
 
     private static Shortcut PrintShortcut(JsonElement hotkeys, string name, string fallback)
@@ -61,7 +80,16 @@ internal sealed record CaptureSettings(
         return shortcut;
     }
 
-    public static void SaveGalleryFilter(string path, bool sheets, bool enabled)
+    public static void SaveGalleryFilter(string path, bool sheets, bool enabled) =>
+        Update(path, root => Section(root, "gallery")[sheets ? "show_sheets" : "show_screenshots"] = enabled);
+
+    internal static JsonObject Section(JsonObject root, string key)
+    {
+        if (root[key] is null) root[key] = new JsonObject();
+        return root[key] as JsonObject ?? throw new FormatException($"Invalid {key} configuration.");
+    }
+
+    internal static CaptureSettings Update(string path, Action<JsonObject> edit, Action<CaptureSettings>? validate = null)
     {
         var folder = Path.GetDirectoryName(path)!;
         Directory.CreateDirectory(folder);
@@ -75,19 +103,22 @@ internal sealed record CaptureSettings(
         }
         var root = File.Exists(path) ? JsonNode.Parse(File.ReadAllText(path)) as JsonObject : new JsonObject();
         if (root is null) throw new FormatException("Invalid configuration object.");
-        if (root["gallery"] is null) root["gallery"] = new JsonObject();
-        if (root["gallery"] is not JsonObject gallery) throw new FormatException("Invalid gallery configuration.");
-        gallery[sheets ? "show_sheets" : "show_screenshots"] = enabled;
+        edit(root);
+        var json = root.ToJsonString(new JsonSerializerOptions(JsonSerializerOptions.Default)
+        {
+            WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        });
+        using var document = JsonDocument.Parse(json);
+        var settings = Parse(document.RootElement);
+        validate?.Invoke(settings);
         var temp = Path.Combine(folder, $"config-{Guid.NewGuid():N}.tmp");
         try
         {
-            File.WriteAllText(temp, root.ToJsonString(new JsonSerializerOptions(JsonSerializerOptions.Default)
-            {
-                WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-            }) + Environment.NewLine);
+            File.WriteAllText(temp, json + Environment.NewLine);
             File.Move(temp, path, overwrite: true);
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
+        return settings;
     }
 
     private static MarkupOptions LoadMarkup(JsonElement root, JsonElement hotkeys)
@@ -203,6 +234,24 @@ internal readonly record struct Shortcut(Key Key, ModifierKeys Modifiers)
 
     public bool Matches(KeyEventArgs args) =>
         (args.Key == Key.System ? args.SystemKey : args.Key) == Key && Keyboard.Modifiers == Modifiers;
+
+    public override string ToString() => Display(Key switch
+    {
+        Key.PrintScreen => "PrintScreen",
+        Key.Return => "Enter",
+        _ => Key.ToString()
+    }, Modifiers);
+
+    internal static string Display(string key, ModifierKeys modifiers)
+    {
+        var parts = new List<string>(5);
+        if ((modifiers & ModifierKeys.Control) != 0) parts.Add("Ctrl");
+        if ((modifiers & ModifierKeys.Shift) != 0) parts.Add("Shift");
+        if ((modifiers & ModifierKeys.Alt) != 0) parts.Add("Alt");
+        if ((modifiers & ModifierKeys.Windows) != 0) parts.Add("Win");
+        parts.Add(key);
+        return string.Join("+", parts);
+    }
 }
 
 internal readonly record struct MouseShortcut(MouseButton Button, ModifierKeys Modifiers)
@@ -220,4 +269,7 @@ internal readonly record struct MouseShortcut(MouseButton Button, ModifierKeys M
     }
 
     public bool Matches(MouseButton button) => Button == button && Keyboard.Modifiers == Modifiers;
+
+    public override string ToString() => Shortcut.Display(
+        Button == MouseButton.Left ? "LeftMouse" : "RightMouse", Modifiers);
 }

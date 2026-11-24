@@ -1,0 +1,184 @@
+"""Interactive WPF tray/Settings integration test. Use an unlocked Windows desktop."""
+
+import argparse
+import ctypes
+import json
+import os
+import subprocess
+import time
+import tkinter as tk
+from contextlib import contextmanager
+from pathlib import Path
+
+from PIL import Image
+from wpf_gallery import PREFIX, find_window, title
+from wpf_parity import U, chord, drag, file_contains, focus_test_window, pixel_at, unicode_text, wait_for, window_state
+
+SETUP_ACTIONS = Path(__file__).with_name("settings_actions.ps1")
+
+
+def settings_action(fixture, process, action, folder=None):
+    command = [
+        "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+        "-File", str(SETUP_ACTIONS), "-AppId", str(process.pid), "-Action", action,
+    ]
+    if folder is not None:
+        command += ["-Folder", str(folder)]
+    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          creationflags=subprocess.CREATE_NO_WINDOW) as helper:
+        try:
+            def finished():
+                fixture.update()
+                return helper.poll() is not None
+            wait_for(finished, f"Settings UI {action}", timeout=25)
+            output, error = helper.communicate()
+            if helper.returncode:
+                raise AssertionError(f"Settings UI {action}: {(output + error).decode(errors='replace')}")
+        finally:
+            if helper.poll() is None:
+                helper.kill()
+
+
+@contextmanager
+def running(executable, profile, trace, setup=False):
+    command = [str(executable), "--trace", str(trace)]
+    if setup:
+        command.append("--settings")
+    process = subprocess.Popen(command, env={**os.environ, "LOCALAPPDATA": str(profile)})
+    try:
+        wait_for(lambda: file_contains(trace, "ready"), "process started")
+        yield process
+    finally:
+        U.FindWindowW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p]
+        U.FindWindowW.restype = ctypes.c_void_p
+        tray = U.FindWindowW(None, "InferShot Tray")
+        if tray and window_state(tray)[0] == process.pid and process.poll() is None:
+            U.PostMessageW(ctypes.c_void_p(tray), 0x0010, 0, 0)
+        try:
+            process.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            process.terminate()
+            process.wait(timeout=8)
+
+
+def note_bitmap(image):
+    return image.convert("RGB").crop((40, 40, min(300, image.width), min(185, image.height)))
+
+
+def exercise(executable, work, fixture):
+    first = work / "profile A"
+    second = work / "profile B"
+    config_a = first / "Infershot" / "config.json"
+    config_b = second / "Infershot" / "config.json"
+    config_a.parent.mkdir(parents=True)
+    dest = first / "New captures"
+    other_dest = second / "Other captures"
+    old = first / "Old captures"
+    base = {
+        "save_path": str(old), "format": "png", "copy_to_clipboard": True,
+        "preserve": ["kept"], "gallery": {"show_sheets": False, "limit": 9},
+        "text": {"font_family": "Palatino Linotype", "unrelated": 7},
+        "hotkeys": {"fullscreen": "Ctrl+PrintScreen"},
+        "toolbar": {"tools": ["freehand", "line", "arrow", "double_arrow", "rectangle",
+            "cross", "question", "repair", "text", "future_tool"]},
+    }
+    config_a.write_text(json.dumps(base), encoding="utf-8")
+    trace = work / "live.log"
+    x, y = fixture.winfo_rootx(), fixture.winfo_rooty()
+
+    def settings(process, action, folder=None):
+        settings_action(fixture, process, action, folder)
+
+    def at(dx, dy):
+        return x + dx, y + dy
+
+    def capture(process, number, with_text=False):
+        fixture.focus_force()
+        fixture.update()
+        chord(0x11, 0x12, 0x2C)
+        window = wait_for(lambda: find_window(process.pid, lambda t: t == "InferShot Capture"), "new capture shortcut")
+        focus_test_window(window)
+        wait_for(lambda: U.GetForegroundWindow() == window and
+                 12 <= (pixel_at(*at(10, 10)) & 255) <= 23, "capture visible")
+        time.sleep(.15)
+        drag(at(50, 90), at(480, 335))
+        wait_for(lambda: pixel_at(*at(50, 90)) == 0xffd400, "capture frame")
+        if with_text:
+            # Eight shape/tool buttons remain after freehand is hidden.
+            drag(at(50 + 7 * 42 + 17, 90 - 25))
+            drag(at(125, 164))
+            unicode_text("QA")
+            chord(0x11, 0x0D)
+            wait_for(lambda: file_contains(trace, "px, Arial"), "configured text renderer")
+        chord(0x77)  # F8, changed in Settings.
+        output = dest / f"ScreenShot-{number:03}.jpg"
+        wait_for(output.exists, "capture saved with configured shortcut and format")
+        wait_for(lambda: not U.IsWindowVisible(window), "capture window closed")
+        with Image.open(output) as image:
+            assert image.format == "JPEG" and image.size == (430, 245)
+            if with_text:
+                note = note_bitmap(image)
+                pixels = note.get_flattened_data() if hasattr(note, "get_flattened_data") else note.getdata()
+                assert any(g > 120 and g > 1.4 * r and g > 1.25 * b for r, g, b in pixels)
+            return sum(image.quantization[0])
+
+    with running(executable, first, trace) as process:
+        settings(process, "Tray")
+        settings(process, "Edit", dest)
+        data = json.loads(config_a.read_text(encoding="utf-8"))
+        assert data["preserve"] == ["kept"] and data["gallery"] == base["gallery"]
+        assert data["text"]["unrelated"] == 7 and data["hotkeys"]["fullscreen"] == "Ctrl+PrintScreen"
+        assert "future_tool" in data["toolbar"]["tools"] and "freehand" not in data["toolbar"]["tools"]
+        assert data["save_path"] == str(dest) and data["format"] == "jpg" and data["quality"] == 24
+        saved = config_a.read_bytes()
+        settings(process, "Invalid")
+        assert config_a.read_bytes() == saved, "Invalid bindings changed the config"
+        low = capture(process, 1, with_text=True)
+        assert not old.exists(), "First save still used the previous folder"
+        chord(0x11, 0x10, 0x2C)
+        manager = wait_for(lambda: find_window(process.pid, lambda t: t.startswith(PREFIX)), "new manager shortcut")
+        wait_for(lambda: "1 captures" in title(manager), "manager uses the new screenshot folder")
+        focus_test_window(manager)
+        chord(0x1B)
+        wait_for(lambda: not U.IsWindowVisible(manager), "manager closes")
+        settings(process, "Tray")
+        settings(process, "HighQuality")
+        high = capture(process, 2)
+        assert low > high, f"JPEG quality did not change the encoded table ({low}, {high})"
+        assert file_contains(trace, "settings applied") and process.poll() is None
+        print("PASS tray menu, live folder/format/quality/shortcuts, font/palette/toolbar, invalid save", flush=True)
+
+    with running(executable, first, work / "restart.log", setup=True) as process:
+        settings(process, "Read", dest)
+        capture(process, 3)
+        print("PASS persisted UI and hotkeys after process restart", flush=True)
+
+    first_bytes = config_a.read_bytes()
+    with running(executable, second, work / "second.log", setup=True) as process:
+        settings(process, "Other", other_dest)
+        assert json.loads(config_b.read_text(encoding="utf-8"))["save_path"] == str(other_dest)
+    assert config_a.read_bytes() == first_bytes
+    print("PASS independent LOCALAPPDATA roots and preservation of unknown values", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("exe", type=Path)
+    parser.add_argument("work_dir", type=Path)
+    args = parser.parse_args()
+    fixture = tk.Tk()
+    fixture.geometry("615x425+65+70")
+    fixture.overrideredirect(True)
+    fixture.attributes("-topmost", True)
+    canvas = tk.Canvas(fixture, bg="#203040", highlightthickness=0)
+    canvas.pack(fill="both", expand=True)
+    canvas.create_rectangle(330, 95, 420, 260, fill="#246078", width=0)
+    fixture.update()
+    try:
+        exercise(args.exe.resolve(), args.work_dir.resolve(), fixture)
+    finally:
+        fixture.destroy()
+
+
+if __name__ == "__main__":
+    main()

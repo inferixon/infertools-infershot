@@ -84,7 +84,7 @@ internal sealed partial class SelectionWindow : Window
             Source = desktop.Image, Width = surface.Width, Height = surface.Height, IsHitTestVisible = false
         });
         surface.Children.Add(new VisualHost(chrome) { IsHitTestVisible = false });
-        toolbar = new AnnotationToolbar(surface.Width, settings.Markup, () => tool, () => colorIndex, () => width,
+        toolbar = new AnnotationToolbar(surface.Width, settings.Markup, settings.ToolbarTools, () => tool, () => colorIndex, () => width,
             SelectTool, SelectColor, SelectWidth, () => NavigateHistory(false), () => NavigateHistory(true),
             ClearAnnotations, () => history.CanUndo || draft is not null, () => history.CanRedo);
         surface.Children.Add(toolbar);
@@ -346,7 +346,7 @@ internal sealed partial class SelectionWindow : Window
         {
             history.Add(TextNote.Rasterize(editorOrigin, LayoutText(text, editor.FontSize),
                 new Rect(0, 0, surface.Width, surface.Height)));
-            trace($"text committed {text.Length} chars, {editor.FontSize:F1} px");
+            trace($"text committed {text.Length} chars, {editor.FontSize:F1} px, {editor.FontFamily.Source}");
         }
         surface.Children.Remove(editorFrame!);
         editor = null;

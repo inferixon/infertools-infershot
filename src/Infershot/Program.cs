@@ -16,6 +16,9 @@ internal sealed class Program : Application
     private bool opening;
     private SelectionWindow? overlay;
     private GalleryWindow? gallery;
+    private SettingsWindow? setup;
+    private TrayIcon? tray;
+    private bool showSettingsOnStartup;
     private readonly HashSet<string> gallerySelection = new(StringComparer.OrdinalIgnoreCase);
     private string configPath = CaptureSettings.DefaultPath;
     private string? tracePath;
@@ -51,6 +54,7 @@ internal sealed class Program : Application
         Shortcut? shortcut = null;
         for (var i = 0; i < args.Length; i++)
         {
+            if (args[i] == "--settings") { showSettingsOnStartup = true; continue; }
             if (i + 1 == args.Length) throw new ArgumentException($"Missing value for {args[i]}.");
             switch (args[i])
             {
@@ -73,12 +77,15 @@ internal sealed class Program : Application
         base.OnStartup(e);
         hook = Native.SetWindowsHookEx(13, hookCallback, Native.GetModuleHandle(0), 0);
         if (hook == 0) throw new Win32Exception();
+        tray = new TrayIcon(OpenSettings, () => { if (setup?.Busy != true) Shutdown(); }, Trace);
         Trace("ready");
+        if (showSettingsOnStartup) Dispatcher.BeginInvoke(OpenSettings);
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
         if (hook != 0) Native.UnhookWindowsHookEx(hook);
+        tray?.Dispose();
         base.OnExit(e);
     }
 
@@ -101,7 +108,7 @@ internal sealed class Program : Application
             {
                 swallowing = true;
                 var manager = modifiers == galleryModifiers;
-                if (!opening && (manager || overlay is null) && gallery?.Busy != true)
+                if (!opening && (manager || overlay is null) && gallery?.Busy != true && setup?.Busy != true)
                 {
                     opening = true;
                     var started = Stopwatch.GetTimestamp();
@@ -132,12 +139,13 @@ internal sealed class Program : Application
     {
         try
         {
-            var hideGallery = gallery is not null;
+            var hideWindow = gallery is not null || setup?.IsVisible == true;
             gallery?.Close();
+            setup?.Hide();
             var (settings, desktop) = await Task.Run(() =>
             {
                 var config = CaptureSettings.Load(configPath);
-                if (hideGallery) Native.DwmFlush();
+                if (hideWindow) Native.DwmFlush();
                 return (config, DesktopCapture.Grab());
             });
             Trace($"snapshot {desktop.Bounds} {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F1} ms");
@@ -163,6 +171,7 @@ internal sealed class Program : Application
         {
             if (gallery is { } existing)
             {
+                setup?.Hide();
                 if (!existing.Activate()) Native.FocusWindow(new System.Windows.Interop.WindowInteropHelper(existing).Handle);
                 return;
             }
@@ -190,6 +199,7 @@ internal sealed class Program : Application
                         if (overlay == suspended && gallery is null) suspended.Resume();
                     });
             };
+            setup?.Hide();
             suspended?.Hide();
             try { window.Show(); }
             catch
@@ -205,6 +215,41 @@ internal sealed class Program : Application
             MessageBox.Show(error.Message, "Screenshot manager", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally { opening = false; }
+    }
+
+    private void OpenSettings()
+    {
+        try
+        {
+            if (setup is null)
+            {
+                var current = CaptureSettings.Load(configPath);
+                var window = new SettingsWindow(configPath, current with
+                {
+                    Capture = current.Capture with { Modifiers = captureModifiers },
+                    Manager = current.Manager with { Modifiers = galleryModifiers }
+                }, ApplySettings);
+                setup = window;
+                window.Closed += (_, _) => setup = null;
+            }
+            setup.Topmost = overlay is not null || gallery is not null;
+            setup.Show();
+            if (!setup.Activate())
+                Native.FocusWindow(new System.Windows.Interop.WindowInteropHelper(setup).Handle);
+        }
+        catch (Exception error)
+        {
+            Trace($"settings failed: {error.Message}");
+            MessageBox.Show(error.Message, "InferShot Settings", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void ApplySettings(CaptureSettings settings)
+    {
+        captureModifiers = settings.Capture.Modifiers;
+        galleryModifiers = settings.Manager.Modifiers;
+        if (gallery?.Busy == false) gallery.Close();
+        Trace("settings applied");
     }
 
     private void Trace(string message)

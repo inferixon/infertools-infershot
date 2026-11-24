@@ -252,11 +252,20 @@ defaults to PNG in the current user's Pictures/Screenshots folder. Run with
 `--config <path>` for a separate config or with
 `--hotkey Ctrl+Alt+PrintScreen` to use a different shortcut while testing.
 
+Open **Settings** from the InferShot tray menu. Set the output folder, PNG or
+JPEG, JPEG quality, hotkeys, annotation font and colors, and which built-in
+tool icons appear. **Apply** updates the global hotkeys immediately and uses the
+saved settings for the next capture or manager window. Each Windows profile has
+its own config.
+
 The interactive regression scripts `tests/windows/wpf_parity.py`,
 `tests/windows/wpf_markup.py` and `tests/windows/wpf_gallery.py` each take the
 built EXE and an empty scratch directory. They drive both implementations with mouse and keyboard input and
 exercise the Windows clipboard. Use an unlocked test desktop and leave its
 mouse and keyboard idle during the run.
+
+`tests/windows/wpf_settings.py` uses the same arguments to exercise the WPF
+tray menu, live updates and persistence in isolated profile directories.
 
 ## License
 

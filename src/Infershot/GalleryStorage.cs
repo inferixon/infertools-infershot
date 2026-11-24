@@ -44,9 +44,7 @@ internal static class GalleryStorage
     private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
         { ".png", ".jpg", ".jpeg", ".bmp", ".webp" };
 
-    public static string RecoveryFolder => Path.Combine(
-        Environment.GetEnvironmentVariable("LOCALAPPDATA") ??
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Infershot", "Trash");
+    public static string RecoveryFolder => Path.Combine(CaptureSettings.UserStateFolder, "Trash");
 
     private static IEnumerable<GalleryFile> Enumerate(string folder)
     {

@@ -17,7 +17,7 @@ internal sealed class AnnotationToolbar : Canvas
     private static readonly Brush SelectedFill = Brush("#4024364a");
     private static readonly ControlTemplate Template = CreateTemplate();
     private static readonly Effect HoverGlow = CreateGlow();
-    private static readonly (Tool Tool, string Name)[] Tools =
+    internal static IReadOnlyList<(Tool Tool, string Name)> BuiltInTools { get; } =
     [
         (Tool.Freehand, "Freehand"), (Tool.Line, "Line"), (Tool.Arrow, "Arrow"),
         (Tool.DoubleArrow, "Double arrow"), (Tool.Rectangle, "Rectangle"), (Tool.Cross, "Cross"),
@@ -28,12 +28,13 @@ internal sealed class AnnotationToolbar : Canvas
 
     private readonly List<Entry> entries = [];
 
-    public AnnotationToolbar(double maxWidth, MarkupOptions options, Func<Tool> selectedTool,
+    public AnnotationToolbar(double maxWidth, MarkupOptions options, IReadOnlySet<Tool> enabledTools, Func<Tool> selectedTool,
         Func<int> selectedColor, Func<int> selectedWidth, Action<Tool> selectTool, Action<int> selectColor,
         Action<int> selectWidth, Action undo, Action redo, Action erase, Func<bool> canUndo, Func<bool> canRedo)
     {
-        foreach (var (tool, name) in Tools)
-            Add(name, DrawTool(tool), () => selectTool(tool), () => selectedTool() == tool);
+        foreach (var (tool, name) in BuiltInTools)
+            if (enabledTools.Contains(tool))
+                Add(name, DrawTool(tool), () => selectTool(tool), () => selectedTool() == tool);
         for (var index = 0; index < options.Colors.Length; index++)
         {
             var colorIndex = index;
@@ -171,7 +172,9 @@ internal sealed class AnnotationToolbar : Canvas
         return icon;
     }
 
-    private static DrawingImage DrawTool(Tool tool) => Icon(drawing =>
+    internal static string ToolKey(Tool tool) => tool == Tool.DoubleArrow ? "double_arrow" : tool.ToString().ToLowerInvariant();
+
+    internal static DrawingImage DrawTool(Tool tool) => Icon(drawing =>
     {
         var pen = AnnotationInk.Stroke(IconInk, 2.7);
         var center = new Point(17, 17);
