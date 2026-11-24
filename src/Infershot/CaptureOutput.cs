@@ -8,9 +8,9 @@ using System.Windows.Media.Imaging;
 
 namespace Infershot;
 
-internal sealed record TextNote(Rect Bounds, BitmapSource Ink)
+internal static class TextNote
 {
-    public static TextNote Rasterize(Point origin, FormattedText layout, Rect desktop)
+    public static Drawing Rasterize(Point origin, FormattedText layout, Rect desktop)
     {
         var padding = Math.Ceiling(layout.Baseline);
         var bounds = new Rect(origin.X - padding, origin.Y - padding,
@@ -25,29 +25,28 @@ internal sealed record TextNote(Rect Bounds, BitmapSource Ink)
         var bitmap = new RenderTargetBitmap((int)bounds.Width, (int)bounds.Height, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(visual);
         bitmap.Freeze();
-        return new TextNote(bounds, bitmap);
+        var note = new ImageDrawing(bitmap, bounds);
+        note.Freeze();
+        return note;
     }
 }
 
 internal static class CaptureOutput
 {
-    public static BitmapSource Render(BitmapSource desktop, Int32Rect selection, List<TextNote> notes)
+    public static BitmapSource Render(BitmapSource desktop, Int32Rect selection, DrawingGroup annotations)
     {
         var crop = new CroppedBitmap(desktop, selection);
         crop.Freeze();
-        if (notes.Count == 0) return crop;
+        if (annotations.Children.Count == 0) return crop;
 
         var visual = new DrawingVisual();
         RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.NearestNeighbor);
         using (var drawing = visual.RenderOpen())
         {
             drawing.DrawImage(crop, new Rect(0, 0, selection.Width, selection.Height));
-            foreach (var note in notes)
-            {
-                var bounds = note.Bounds;
-                bounds.Offset(-selection.X, -selection.Y);
-                drawing.DrawImage(note.Ink, bounds);
-            }
+            drawing.PushTransform(new TranslateTransform(-selection.X, -selection.Y));
+            drawing.DrawDrawing(annotations);
+            drawing.Pop();
         }
         var rendered = new RenderTargetBitmap(selection.Width, selection.Height, 96, 96, PixelFormats.Pbgra32);
         rendered.Render(visual);

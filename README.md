@@ -238,20 +238,23 @@ $app = Start-Process ./src/Infershot/bin/Release/net10.0-windows/Infershot.exe -
 
 Use `Stop-Process -InputObject $app` when finished.
 
-Press `PrintScreen`, drag a region, and use its handles to resize it.
-Pick **T** and click to start a note, or drag to size the font. `Enter` adds a
-line in the editor, `Ctrl+Enter` commits the note, and `Enter` saves the capture
-and copies it to the clipboard. `Esc` cancels an active edit or tool.
+Press `PrintScreen`, drag a region, and use its handles to resize it. The toolbar
+has freehand, line, arrow, double arrow, rectangle, cross, question, repair stamp
+and text. Pick a tool and use the same gestures and hotkeys listed above.
+The color and stroke choices come from the config. The eraser clears all
+annotations in one undoable action. `Enter` saves the capture and copies it to the
+clipboard after the active text edit has been committed with `Ctrl+Enter`.
 
 The prototype reads `%LOCALAPPDATA%\Infershot\config.json` if available and
 defaults to PNG in the current user's Pictures/Screenshots folder. Run with
 `--config <path>` for a separate config or with
 `--hotkey Ctrl+Alt+PrintScreen` to use a different shortcut while testing.
 
-The interactive regression script `tests/windows/wpf_parity.py` takes the built
-EXE and an empty scratch directory. It drives both implementations with mouse
-and keyboard input and exercises the Windows clipboard. Use an unlocked test
-desktop and leave its mouse and keyboard idle during the run.
+The interactive regression scripts `tests/windows/wpf_parity.py` and
+`tests/windows/wpf_markup.py` each take the built EXE and an empty scratch
+directory. They drive both implementations with mouse and keyboard input and
+exercise the Windows clipboard. Use an unlocked test desktop and leave its
+mouse and keyboard idle during the run.
 
 ## License
 

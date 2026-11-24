@@ -17,6 +17,10 @@ U = ctypes.windll.user32
 G = ctypes.windll.gdi32
 U.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
 U.GetForegroundWindow.restype = wintypes.HWND
+U.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+U.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+U.IsWindowVisible.argtypes = [wintypes.HWND]
+U.SetForegroundWindow.argtypes = [wintypes.HWND]
 U.GetDC.restype = wintypes.HDC
 U.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
 G.GetPixel.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int]
@@ -84,8 +88,12 @@ def wait_for(check, description, timeout=8):
 def chord(*keys):
     for key in keys:
         U.keybd_event(key, 0, 0, 0)
+        if len(keys) > 1:
+            time.sleep(.025)
     for key in reversed(keys):
         U.keybd_event(key, 0, 2, 0)
+        if len(keys) > 1:
+            time.sleep(.025)
 
 def unicode_text(text):
     buffer = (Input * (len(text) * 2))()
@@ -107,16 +115,43 @@ def drag(start, end=None):
     U.mouse_event(4, 0, 0, 0, 0)
     time.sleep(.15)
 
-def foreground_state():
-    hwnd = U.GetForegroundWindow()
+def window_state(hwnd):
     owner = wintypes.DWORD()
     rect = wintypes.RECT()
     U.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
     U.GetWindowRect(hwnd, ctypes.byref(rect))
     return owner.value, (rect.left, rect.top, rect.right, rect.bottom)
 
+def foreground_state():
+    return window_state(U.GetForegroundWindow())
+
 def foreground(pid, desktop):
     return foreground_state() == (pid, desktop)
+
+def capture_window(pid, desktop):
+    result = None
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def find(hwnd, _):
+        nonlocal result
+        if U.IsWindowVisible(hwnd) and window_state(hwnd) == (pid, desktop):
+            result = hwnd
+            return False
+        return True
+
+    U.EnumWindows(find, 0)
+    return result
+
+def focus_test_window(hwnd):
+    if hwnd == U.GetForegroundWindow() or U.SetForegroundWindow(hwnd):
+        return
+    thread = K.GetCurrentThreadId()
+    foreground_thread = U.GetWindowThreadProcessId(U.GetForegroundWindow(), None)
+    if foreground_thread and thread != foreground_thread and U.AttachThreadInput(thread, foreground_thread, True):
+        try:
+            U.SetForegroundWindow(hwnd)
+        finally:
+            U.AttachThreadInput(thread, foreground_thread, False)
 
 def pixel_at(x, y):
     dc = U.GetDC(None)
@@ -136,7 +171,7 @@ def red_bounds(image):
                             b.point(lambda value: 255 if value < 92 else 0)))
     return red.getbbox()
 
-def run_case(name, executable, work, fixture):
+def run_case(name, executable, work, fixture, exercise=None):
     folder = work / name
     folder.mkdir()
     config = folder / "config.json"
@@ -172,17 +207,38 @@ def run_case(name, executable, work, fixture):
         def at(x, y):
             return menu_x + x, menu_y + y
 
+        overlay = None
+
         def open_capture():
+            nonlocal overlay
+            overlay = None
+            fixture.focus_force()
+            fixture.update()
             started = time.perf_counter()
             chord(*SHORTCUT)
             try:
                 def visible():
+                    nonlocal overlay
+                    if exercise is not None:
+                        overlay = capture_window(child.pid, desktop)
+                        if overlay:
+                            focus_test_window(overlay)
                     pixel = pixel_at(*at(12, 12))
                     return foreground(child.pid, desktop) and 10 <= (pixel & 255) <= 24
                 wait_for(visible, f"{name} overlay ({desktop})")
             except AssertionError as error:
                 raise AssertionError(f"{error}; expected PID {child.pid}, foreground {foreground_state()}") from error
             return (time.perf_counter() - started) * 1000
+
+        if exercise is not None:
+            def focus_overlay():
+                assert overlay and U.IsWindowVisible(overlay), f"{name}: capture window disappeared"
+                focus_test_window(overlay)
+                assert U.GetForegroundWindow() == overlay, f"{name}: capture lost the test desktop focus"
+
+            exercise(name, at, open_capture, lambda: overlay and U.IsWindowVisible(overlay),
+                     focus_overlay, folder, config)
+            return
 
         overlay_times = []
         for i in range(3):
@@ -196,7 +252,7 @@ def run_case(name, executable, work, fixture):
         drag(at(610, 465), at(630, 485))  # Move the whole selection.
         final_box = (*at(62, 107), *at(825, 555))
         note_origin = at(110, 154)
-        button = at(62 + (8 * 42 if name == "python" else 0) + 17, 107 - 25)
+        button = at(62 + 8 * 42 + 17, 107 - 25)
         drag(button)
         drag(note_origin)
         unicode_text("QA 24")
@@ -268,7 +324,7 @@ def run_case(name, executable, work, fixture):
         config.write_text(json.dumps(data), encoding="utf-8")
         overlay_times.append(open_capture())
         drag(at(42, 87), at(755, 535))
-        drag(at(42 + (8 * 42 if name == "python" else 0) + 17, 87 - 25))
+        drag(at(42 + 8 * 42 + 17, 87 - 25))
         drag(at(110, 154))
         unicode_text("CANCEL")
         time.sleep(.2)
@@ -289,7 +345,7 @@ def run_case(name, executable, work, fixture):
         child.terminate()
         child.wait(timeout=5)
 
-def main():
+def main(exercise=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("exe", type=Path)
     parser.add_argument("work_dir", type=Path)
@@ -309,7 +365,7 @@ def main():
     fixture.focus_force()
     try:
         for name in ("python", "wpf") if args.engine == "both" else (args.engine,):
-            run_case(name, args.exe.resolve(), args.work_dir.resolve(), fixture)
+            run_case(name, args.exe.resolve(), args.work_dir.resolve(), fixture, exercise)
     finally:
         fixture.destroy()
 

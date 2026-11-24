@@ -9,16 +9,13 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Media.Effects;
 
 namespace Infershot;
 
-internal sealed class SelectionWindow : Window
+internal sealed partial class SelectionWindow : Window
 {
     private const int Minimum = 8;
     private const int HandleHit = 10;
-    private const int ToolSize = 34;
-    private static readonly Brush ToolInk = FrozenBrush(255, 206, 217, 230);
     private static readonly Brush Frame = FrozenBrush(255, 0, 212, 255);
     private static readonly Brush Shade = FrozenBrush(133, 0, 0, 0);
     private static readonly Pen FramePen = FrozenPen(Frame, 2);
@@ -31,16 +28,15 @@ internal sealed class SelectionWindow : Window
     ];
 
     [Flags]
-    private enum Drag { None = 0, North = 1, South = 2, West = 4, East = 8, New = 16, Move = 32, Text = 64 }
+    private enum Drag { None = 0, North = 1, South = 2, West = 4, East = 8, New = 16, Move = 32, Text = 64, Mark = 128 }
 
     private readonly DesktopCapture desktop;
     private readonly CaptureSettings settings;
     private readonly Action<string> trace;
     private readonly Canvas surface;
     private readonly DrawingVisual chrome = new();
-    private readonly Button textButton;
-    private readonly Pen inkPen;
-    private readonly List<TextNote> notes = [];
+    private readonly AnnotationToolbar toolbar;
+    private readonly AnnotationHistory history;
     private readonly Typeface typeface;
     private Border? editorFrame;
     private TextBox? editor;
@@ -50,7 +46,6 @@ internal sealed class SelectionWindow : Window
     private Rect textDraft = Rect.Empty;
     private Point anchor;
     private Drag drag;
-    private bool textMode;
     private bool saving;
     private double dpi = 1;
 
@@ -59,7 +54,11 @@ internal sealed class SelectionWindow : Window
         this.desktop = desktop;
         this.settings = settings;
         this.trace = trace;
-        inkPen = FrozenPen(settings.Ink, 1);
+        history = new AnnotationHistory(settings.Markup.HistoryLimit);
+        ink = settings.Markup.Colors.FirstOrDefault() ?? DefaultInk;
+        width = settings.Markup.Width;
+        strokePen = AnnotationInk.Stroke(ink, width);
+        inkPen = FrozenPen(ink, 1);
         typeface = new Typeface(settings.Font, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
         Title = "InferShot Capture";
         WindowStyle = WindowStyle.None;
@@ -85,8 +84,10 @@ internal sealed class SelectionWindow : Window
             Source = desktop.Image, Width = surface.Width, Height = surface.Height, IsHitTestVisible = false
         });
         surface.Children.Add(new VisualHost(chrome) { IsHitTestVisible = false });
-        textButton = CreateTextButton();
-        surface.Children.Add(textButton);
+        toolbar = new AnnotationToolbar(surface.Width, settings.Markup, () => tool, () => colorIndex, () => width,
+            SelectTool, SelectColor, SelectWidth, () => NavigateHistory(false), () => NavigateHistory(true),
+            ClearAnnotations, () => history.CanUndo || draft is not null, () => history.CanRedo);
+        surface.Children.Add(toolbar);
         Content = surface;
         Cursor = Cursors.Cross;
 
@@ -94,14 +95,17 @@ internal sealed class SelectionWindow : Window
         Loaded += (_, _) => { PositionWindow(); FocusOverlay(); };
         DpiChanged += (_, _) => Dispatcher.BeginInvoke(PositionWindow);
         PreviewKeyDown += OnKey;
-        surface.MouseLeftButtonDown += OnDown;
+        surface.MouseDown += OnDown;
         surface.MouseMove += OnMove;
-        surface.MouseLeftButtonUp += OnUp;
+        surface.MouseUp += OnUp;
         surface.LostMouseCapture += (_, _) =>
         {
+            if (shapeButton is not null) shapeButton = null;
             if (drag == Drag.None) return;
+            if (drag == Drag.Mark) ClearDraft();
             drag = Drag.None;
             textDraft = Rect.Empty;
+            toolbar.Refresh();
             Draw();
         };
         Draw();
@@ -142,50 +146,16 @@ internal sealed class SelectionWindow : Window
         Keyboard.Focus(this);
     }
 
-    private Button CreateTextButton()
-    {
-        var glyph = new FrameworkElementFactory(typeof(ContentPresenter));
-        glyph.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
-        glyph.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
-        var chrome = new FrameworkElementFactory(typeof(Border));
-        chrome.SetValue(Border.BackgroundProperty, Brushes.Transparent);
-        chrome.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
-        chrome.AppendChild(glyph);
-        var button = new Button
-        {
-            Content = "T",
-            FontFamily = new FontFamily("Segoe UI"),
-            FontWeight = FontWeights.SemiBold,
-            FontSize = 20,
-            Width = ToolSize,
-            Height = ToolSize,
-            Foreground = ToolInk,
-            Cursor = Cursors.Hand,
-            Visibility = Visibility.Collapsed,
-            Template = new ControlTemplate(typeof(Button)) { VisualTree = chrome }
-        };
-        var glow = new DropShadowEffect { Color = Colors.White, BlurRadius = 12, ShadowDepth = 0, Opacity = .7 };
-        glow.Freeze();
-        button.MouseEnter += (_, _) => button.Effect = glow;
-        button.MouseLeave += (_, _) => button.Effect = null;
-        button.Click += (_, _) =>
-        {
-            if (saving || editor is not null) return;
-            textMode = !textMode;
-            button.Foreground = textMode ? Frame : ToolInk;
-            trace($"text tool {textMode}");
-        };
-        AutomationProperties.SetName(button, "Text annotation");
-        return button;
-    }
-
     private void OnDown(object sender, MouseButtonEventArgs e)
     {
-        if (saving || editor is not null) return;
-        anchor = Pointer(e);
+        if (saving || editor is not null || drag != Drag.None || shapeButton is not null) return;
+        var point = Pointer(e);
+        if (TryBeginMark(point, e.ChangedButton)) { e.Handled = true; return; }
+        if (e.ChangedButton != MouseButton.Left) return;
+        anchor = point;
         initial = selection;
         drag = HitTest(anchor);
-        if (drag == Drag.Move && textMode) drag = Drag.Text;
+        if (drag == Drag.Move && tool == Tool.Text) drag = Drag.Text;
         if (drag == Drag.New) selection = new Rect(anchor, anchor);
         surface.CaptureMouse();
         e.Handled = true;
@@ -196,13 +166,14 @@ internal sealed class SelectionWindow : Window
     {
         if (saving || editor is not null) return;
         var point = Pointer(e);
-        if (drag != Drag.None) UpdateDrag(point);
+        if (draft is not null) UpdateMark(point);
+        else if (drag != Drag.None) UpdateDrag(point);
         else
         {
             var mode = HitTest(point);
             Cursor = mode switch
             {
-                Drag.Move => textMode ? Cursors.IBeam : Cursors.SizeAll,
+                Drag.Move => tool == Tool.Text ? Cursors.IBeam : tool == Tool.None ? Cursors.SizeAll : Cursors.Cross,
                 Drag.North or Drag.South => Cursors.SizeNS,
                 Drag.West or Drag.East => Cursors.SizeWE,
                 (Drag.North | Drag.West) or (Drag.South | Drag.East) => Cursors.SizeNWSE,
@@ -214,8 +185,9 @@ internal sealed class SelectionWindow : Window
 
     private void OnUp(object sender, MouseButtonEventArgs e)
     {
-        if (drag == Drag.None) return;
         var point = Pointer(e);
+        if (TryEndMark(point, e.ChangedButton)) { e.Handled = true; return; }
+        if (drag == Drag.None || e.ChangedButton != MouseButton.Left) return;
         UpdateDrag(point);
         var mode = drag;
         drag = Drag.None;
@@ -290,7 +262,7 @@ internal sealed class SelectionWindow : Window
         if (!HasSelection)
         {
             drawing.DrawRectangle(Shade, null, new Rect(0, 0, surface.Width, surface.Height));
-            textButton.Visibility = Visibility.Collapsed;
+            toolbar.Visibility = Visibility.Collapsed;
             return;
         }
 
@@ -300,7 +272,8 @@ internal sealed class SelectionWindow : Window
         drawing.DrawRectangle(Shade, null, new Rect(0, top, left, height));
         drawing.DrawRectangle(Shade, null, new Rect(selection.Right, top, surface.Width - selection.Right, height));
         drawing.PushClip(new RectangleGeometry(selection));
-        foreach (var note in notes) drawing.DrawImage(note.Ink, note.Bounds);
+        drawing.DrawDrawing(history.Scene);
+        drawing.DrawDrawing(preview);
         drawing.Pop();
         drawing.DrawRectangle(null, FramePen, selection);
         foreach (var (_, x, y) in Handles)
@@ -309,17 +282,12 @@ internal sealed class SelectionWindow : Window
             drawing.DrawRectangle(Frame, null, new Rect(center.X - 4, center.Y - 4, 8, 8));
         }
         if (!textDraft.IsEmpty) drawing.DrawRectangle(null, inkPen, textDraft);
-        var toolY = top >= ToolSize + 8 ? top - ToolSize - 8
-            : selection.Bottom + ToolSize + 8 <= surface.Height ? selection.Bottom + 8
-            : Math.Min(top + 8, surface.Height - ToolSize);
-        Canvas.SetLeft(textButton, Math.Min(left, surface.Width - ToolSize));
-        Canvas.SetTop(textButton, toolY);
-        textButton.Visibility = Visibility.Visible;
+        toolbar.Place(selection, surface.Width, surface.Height);
     }
 
     private FormattedText LayoutText(string value, double fontPixels) =>
         new(value, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-            typeface, fontPixels, settings.Ink, 1);
+            typeface, fontPixels, ink, 1);
 
     private void StartEditor(Point origin, Rect box)
     {
@@ -339,8 +307,8 @@ internal sealed class SelectionWindow : Window
             HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
             VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
             Background = Brushes.Transparent,
-            Foreground = settings.Ink,
-            CaretBrush = settings.Ink,
+            Foreground = ink,
+            CaretBrush = ink,
             FontFamily = settings.Font,
             FontSize = font,
             BorderThickness = new Thickness(0),
@@ -350,7 +318,7 @@ internal sealed class SelectionWindow : Window
         var frame = new Border
         {
             Child = input,
-            BorderBrush = settings.Ink,
+            BorderBrush = ink,
             BorderThickness = new Thickness(1),
             Padding = new Thickness(4, 3, 4, 3),
             Background = Brushes.Transparent,
@@ -381,7 +349,7 @@ internal sealed class SelectionWindow : Window
         var text = editor.Text.Trim();
         if (commit && text.Length != 0)
         {
-            notes.Add(TextNote.Rasterize(editorOrigin, LayoutText(text, editor.FontSize),
+            history.Add(TextNote.Rasterize(editorOrigin, LayoutText(text, editor.FontSize),
                 new Rect(0, 0, surface.Width, surface.Height)));
             trace($"text committed {text.Length} chars, {editor.FontSize:F1} px");
         }
@@ -389,6 +357,7 @@ internal sealed class SelectionWindow : Window
         editor = null;
         editorFrame = null;
         Keyboard.Focus(this);
+        toolbar.Refresh();
         Draw();
     }
 
@@ -398,16 +367,20 @@ internal sealed class SelectionWindow : Window
         if (settings.Cancel.Matches(e))
         {
             e.Handled = true;
-            if (editor is not null) { EndEditor(false); SetSelectionTool(); }
-            else if (drag != Drag.None || textMode)
+            if (DiscardPending() || tool != Tool.None)
             {
-                drag = Drag.None;
-                textDraft = Rect.Empty;
-                surface.ReleaseMouseCapture();
-                SetSelectionTool();
+                tool = Tool.None;
+                Cursor = Cursors.Cross;
+                toolbar.Refresh();
                 Draw();
             }
             else Close();
+        }
+        else if (settings.Markup.Undo.Matches(e) || settings.Markup.Redo.Matches(e) ||
+                 settings.Markup.AlternateRedo.Matches(e))
+        {
+            e.Handled = true;
+            NavigateHistory(!settings.Markup.Undo.Matches(e));
         }
         else if (editor is not null)
         {
@@ -424,13 +397,6 @@ internal sealed class SelectionWindow : Window
         }
     }
 
-    private void SetSelectionTool()
-    {
-        textMode = false;
-        textButton.Foreground = ToolInk;
-        Cursor = Cursors.Cross;
-    }
-
     private async void SaveAsync()
     {
         saving = true;
@@ -438,7 +404,7 @@ internal sealed class SelectionWindow : Window
         {
             var started = Stopwatch.GetTimestamp();
             var rect = new Int32Rect((int)selection.X, (int)selection.Y, (int)selection.Width, (int)selection.Height);
-            var result = CaptureOutput.Render(desktop.Image, rect, notes);
+            var result = CaptureOutput.Render(desktop.Image, rect, history.Scene);
             var path = await Task.Run(() => CaptureOutput.Save(result, settings));
             trace($"saved {rect.Width}x{rect.Height} {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F1} ms {path}");
             if (settings.Copy)
