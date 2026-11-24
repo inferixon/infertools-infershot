@@ -157,7 +157,6 @@ class CaptureGallery:
         self.save_sheet = save_sheet
         self.save_filter = save_filter
         self.sheet_feedback_timer = None
-        self.anchor = None
         self.bounds = None
         self.page = 0
         self.drag_offset = None
@@ -186,20 +185,17 @@ class CaptureGallery:
             if len(self.items) >= settings["gallery"]["limit"]:
                 break
 
-    def clear_folder(self, parent=None, *, respect_selection=False):
+    def clear_folder(self):
         if self.settings is None:
             return
         folder = self.settings()["save_path"]
         recovery = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Infershot" / "Trash"
         try:
-            if respect_selection:
-                files, _partial = self.manager_delete_targets(self.visible_items())
-            else:
-                files = screenshot_files(folder, captures_only=True)
+            files, _partial = self.manager_delete_targets(self.visible_items())
             if not files:
                 return
             try:
-                clear_screenshot_folder(folder, recovery, files, captures_only=not respect_selection)
+                clear_screenshot_folder(folder, recovery, files, captures_only=False)
             finally:
                 self.sync_folder()
                 if self.window is not None:
@@ -208,7 +204,7 @@ class CaptureGallery:
                         self.hide()
         except (OSError, ValueError) as error:
             messagebox.showerror("Clear screenshot folder", f"{error}\nRecovery folder: {recovery}",
-                                 parent=parent or self.window or self.root)
+                                 parent=self.window or self.root)
 
     def add(self, image, path, limit=20):
         buffer = io.BytesIO()
@@ -229,9 +225,9 @@ class CaptureGallery:
         if callback is not None:
             callback()
 
-    def show(self, on_close=None, anchor=None, bounds=None):
+    def show(self, on_close=None, bounds=None):
         self.on_close = on_close
-        self.anchor, self.bounds, self.page = anchor, bounds, 0
+        self.bounds, self.page = bounds, 0
         self.manual_position = None
         if self.save_filter:
             gallery = self.settings()["gallery"]
@@ -273,7 +269,7 @@ class CaptureGallery:
             self.action_buttons = []
             for icon, title, action in (("copy", "Copy sheet", self.copy_sheet),
                                          ("archive", "Save ZIP archive", self.export_archive),
-                                         ("trash", "Delete images", lambda: self.clear_folder(respect_selection=True))):
+                                         ("trash", "Delete images", self.clear_folder)):
                 button = IconButton(self.actions, icon, title, action)
                 button.pack(side="left", padx=(15, 3) if icon == "copy" else 3)
                 self.action_buttons.append(button)
@@ -357,11 +353,6 @@ class CaptureGallery:
         left, top, right, bottom = bounds
         available_w, available_h = right - left - 32, bottom - top - 32
         tile = max(1, min(336, available_w - 24, available_h - 80))
-        if self.anchor:
-            room_right, room_left = right - self.anchor[2] - 28, self.anchor[0] - left - 28
-            side_room = room_right if room_right >= tile + 24 else room_left
-            if side_room >= tile + 24:
-                available_w = side_room
         visible = self.visible_items()
         count = max(1, len(visible))
         columns = max(1, min(count, 6, int((available_w - 16) // (tile + 8))))
@@ -431,11 +422,6 @@ class CaptureGallery:
         self.window.update_idletasks()
         width, height = self.window.winfo_reqwidth(), self.window.winfo_reqheight()
         x, y = left + (right - left - width) // 2, top + (bottom - top - height) // 2
-        if self.anchor:
-            if self.anchor[2] + 12 + width <= right - 16:
-                x = self.anchor[2] + 12
-            elif self.anchor[0] - 12 - width >= left + 16:
-                x = self.anchor[0] - 12 - width
         if self.manual_position is not None:
             x, y = self.manual_position
         # Negative desktop coordinates are absolute positions, not Tk's

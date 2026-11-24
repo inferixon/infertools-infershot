@@ -13,7 +13,7 @@ and adds colored annotations before saving a selected region.
 - Rectangle capture across the Windows virtual desktop
 - Full-monitor capture for the monitor under the cursor
 - Movable and resizable selection rectangle
-- Selection-anchored buttons for freehand, line, arrows, rectangle, stamps, text, colors, stroke widths, Undo/Redo, eraser, Screenshot manager, and Clear folder
+- Selection-anchored buttons for freehand, line, arrows, rectangle, stamps, text, colors, stroke widths, Undo/Redo, and eraser
 - DPI-matched text preview with a live keyboard layout and Caps Lock indicator
 - Drag or two-click line, arrow, double-arrow, and rectangle annotations
 - Per-annotation stroke width and scalable repair stamps
@@ -115,11 +115,6 @@ fill, wider spacing, and a subtle white hover glow. The tools appear in this ord
 - Undo/Redo – after a wider gap, step through annotation actions, including clearing with Eraser.
 - Eraser – clear every completed or pending annotation without closing or changing
   the capture selection.
-- Screenshot manager – view saved captures; closing the manager resumes the unfinished
-  selection with its annotations intact.
-- Clear folder – move screenshot image files to the Infershot recovery folder
-  immediately. `ScreenShot-*.*` and `ScreenSheet-*.*` files are cleared.
-
 `Ctrl+Z` removes the latest completed annotation. If Eraser cleared the canvas,
 `Ctrl+Z` restores the annotations it removed. The undo buffer keeps the latest
 `undo_limit` states (20 by default).
@@ -129,10 +124,9 @@ The toolbar stays anchored to the selection and cannot be dragged independently.
 
 ## Screenshot manager – 1.5
 
-Open the manager with `Shift+PrintScreen` or its selection-toolbar icon. It never
-opens automatically after capture. The manager reads the most recent
+Open the manager with `Shift+PrintScreen`. During a capture, closing the manager
+resumes the unfinished selection. The manager reads the most recent
 `gallery.limit` images from `save_path`, including files saved before restart.
-The manager and Clear folder icons are disabled when that folder has no images.
 The borderless window closes with `Esc` or the corner close icon shown on hover.
 Drag its empty top strip to move the manager.
 Its square thumbnails have hover
@@ -152,17 +146,15 @@ and top to bottom. New images start unselected. Use the checkbox icon to select
 all images matching the filters across every page, or clear that selection.
 The thumbnail close icon immediately moves that image file to the Infershot
 recovery folder; it stays deleted when the manager is reopened. A new capture
-hides the manager before grabbing the desktop. The separate Clear folder toolbar
-action moves all direct `ScreenShot-*.*` and `ScreenSheet-*.*` files to recovery.
+hides the manager before grabbing the desktop.
 In the manager, Trash moves only the selected images if the selection is partial.
 With none or all selected, it moves all generated captures matching the active
 filters, including older files beyond the gallery limit, plus any selected images.
-Both actions use a unique batch under
+Deleted files move to a unique batch under
 `%LOCALAPPDATA%\Infershot\Trash`; `restore.json` records their original folder.
 Move those files back to restore them. It does not recurse into subfolders.
 Thumbnails use 336 px tiles (3× the original size), with page arrows when needed
-instead of scrollbars. The manager opens centered on the current monitor, or
-beside the selection when opened from its toolbar and space permits.
+instead of scrollbars. The manager opens centered on the current monitor.
 Legacy `gallery.show_after_capture` and `hotkeys.gallery` settings are ignored.
 
 Click the active toolbar icon again to return to normal selection move mode.

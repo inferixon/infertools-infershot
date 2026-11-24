@@ -21,7 +21,7 @@ from PIL import ImageDraw, ImageEnhance, ImageFont, ImageGrab, ImageTk
 
 from runtime_state import (acquire_session_mutex, current_session_id,
                            remove_owned_pid, state_directory, write_pid)
-from qa_core import AnnotationHistory, repair_polygons, screenshot_files
+from qa_core import AnnotationHistory, repair_polygons
 from capture_gallery import CaptureGallery, ICON_BLUE, ICON_HOVER, ICON_DIM
 
 
@@ -504,16 +504,14 @@ class RectSelector:
     ANNOTATION_WIDTH = 5
     ARROW_HEAD_LENGTH = 27
     ARROW_HEAD_ANGLE = math.radians(28)
-    TOOLBAR_TOOLS = ("freehand", "line", "arrow", "double_arrow", "rectangle", "cross", "question", "repair", "text", "undo", "redo", "eraser", "gallery", "clear_folder")
+    TOOLBAR_TOOLS = ("freehand", "line", "arrow", "double_arrow", "rectangle", "cross", "question", "repair", "text", "undo", "redo", "eraser")
     TOOLBAR_BUTTON = 34
     TOOLBAR_GAP = 8
     TOOLBAR_RADIUS = 8
     TOOLBAR_MARGIN = 8
 
-    def __init__(self, root, on_gallery=None, on_clear_folder=None):
+    def __init__(self, root):
         self.root = root
-        self.on_gallery = on_gallery
-        self.on_clear_folder = on_clear_folder
         self.vleft, self.vtop, self.vright, self.vbottom = get_virtual_screen()
         self.width = self.vright - self.vleft
         self.height = self.vbottom - self.vtop
@@ -792,9 +790,8 @@ class RectSelector:
         if tool == "eraser":
             self.clear_annotations()
             return
-        if tool in {"undo", "redo", "gallery", "clear_folder"}:
-            {"undo": self.undo, "redo": self.redo, "gallery": self.show_gallery,
-             "clear_folder": self.clear_screenshot_folder}[tool]()
+        if tool in {"undo", "redo"}:
+            {"undo": self.undo, "redo": self.redo}[tool]()
             return
         self.discard_pending()
         self.active_tool = None if self.active_tool == tool else tool
@@ -843,38 +840,7 @@ class RectSelector:
             self.draw_toolbar()
         return "break"
 
-    def show_gallery(self, _event=None, beside=True):
-        if self.on_gallery is not None and self.toolbar_tool_enabled("gallery"):
-            self.window.withdraw()
-            def resume():
-                if self.window.winfo_exists():
-                    self.window.deiconify()
-                    self.window.focus_force()
-                    self.draw_toolbar()
-            rect = self.normalized_rect()
-            anchor = (rect[0] + self.vleft, rect[1] + self.vtop,
-                      rect[2] + self.vleft, rect[3] + self.vtop) if beside and rect else None
-            bounds = monitor_bbox_at_cursor(work_area=True)
-            self.root.after_idle(lambda: self.on_gallery(on_close=resume, anchor=anchor, bounds=bounds))
-        return "break"
-
-    def clear_screenshot_folder(self):
-        if self.on_clear_folder is not None:
-            self.on_clear_folder(parent=self.window)
-            self.draw_toolbar()
-
     def toolbar_tool_enabled(self, tool):
-        if tool in {"gallery", "clear_folder"}:
-            if hasattr(self, "manager_available"):
-                return self.manager_available
-            if tool == "clear_folder" and hasattr(self, "_clearable_available"):
-                return self._clearable_available
-            if hasattr(self, "_manager_available"):
-                return self._manager_available
-            try:
-                return bool(screenshot_files(CONFIG["save_path"]))
-            except OSError:
-                return False
         history = getattr(self, "history", None)
         if tool == "undo":
             return bool(history and history.undo_states) or getattr(self, "pending_annotation", None) is not None
@@ -942,12 +908,6 @@ class RectSelector:
         return self.canvas.create_polygon(points, smooth=True, splinesteps=24, **options)
 
     def draw_toolbar(self):
-        try:
-            self._manager_available = bool(screenshot_files(CONFIG["save_path"]))
-            self._clearable_available = bool(screenshot_files(CONFIG["save_path"], captures_only=True))
-        except OSError:
-            self._manager_available = False
-            self._clearable_available = False
         self.canvas.delete("toolbar")
         self.toolbar_hitboxes = []
         rect = self.normalized_rect()
@@ -1054,18 +1014,6 @@ class RectSelector:
             self.canvas.create_line(cx + sign * 7, cy + 9, cx + sign * 11, cy + 1,
                 cx + sign * 5, cy - 7, cx - sign * 9, cy - 7,
                 smooth=True, fill=color, width=2, arrow=tk.LAST, arrowshape=(6, 8, 3), tags=tags)
-        elif tool == "gallery":
-            self.canvas.create_rectangle(left + 9, top + 7, right - 6, bottom - 10, outline=color, width=2, tags=tags)
-            self.canvas.create_rectangle(left + 6, top + 11, right - 10, bottom - 6, fill="", outline=color, width=2, tags=tags)
-            self.canvas.create_line(left + 9, bottom - 10, cx - 2, cy, right - 13, bottom - 10,
-                                    fill=color, width=2, tags=tags)
-        elif tool == "clear_folder":
-            self.canvas.create_line(left + 7, top + 10, right - 7, top + 10, fill=color, width=2, tags=tags)
-            self.canvas.create_line(left + 10, top + 12, left + 12, bottom - 7,
-                                    right - 12, bottom - 7, right - 10, top + 12,
-                                    fill=color, width=2, tags=tags)
-            self.canvas.create_line(cx - 4, top + 7, cx + 4, top + 7, fill=color, width=2, tags=tags)
-            self.canvas.create_line(cx, top + 15, cx, bottom - 11, fill=color, width=2, tags=tags)
         else:
             self.canvas.create_polygon(
                 left + 9, bottom - 12,
@@ -1857,11 +1805,7 @@ class InfershotApp:
                         continue
                     modifiers = task[1]
                     if hotkey_matches("screenshot_manager", modifiers):
-                        if self.selector is not None and self.selector_open:
-                            self.selector.draw_toolbar()
-                            self.selector.show_gallery(beside=False)
-                        else:
-                            self.gallery.show(bounds=monitor_bbox_at_cursor(work_area=True))
+                        self.open_gallery()
                         continue
                     elif hotkey_matches("fullscreen", modifiers):
                         task = "monitor"
@@ -1881,6 +1825,24 @@ class InfershotApp:
         finally:
             self.root.after(60, self.drain_tasks)
 
+    def open_gallery(self):
+        selector = self.selector
+        if selector is not None and not selector.window.winfo_viewable():
+            return
+        bounds = monitor_bbox_at_cursor(work_area=True)
+        if selector is None:
+            self.gallery.show(bounds=bounds)
+            return
+
+        selector.window.withdraw()
+
+        def resume():
+            if selector.window.winfo_exists():
+                selector.window.deiconify()
+                selector.window.focus_force()
+
+        self.gallery.show(on_close=resume, bounds=bounds)
+
     def open_capture(self, kind):
         if self.selector_open:
             return
@@ -1892,7 +1854,7 @@ class InfershotApp:
                 if kind == "monitor":
                     threading.Thread(target=capture_monitor, daemon=True).start()
                 else:
-                    selector = RectSelector(self.root, self.gallery.show, self.gallery.clear_folder)
+                    selector = RectSelector(self.root)
                     self.selector = selector
                     selector.window.bind("<Destroy>",
                         lambda event: self.selector_closed(event) if event.widget == selector.window else None, add="+")
