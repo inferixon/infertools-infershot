@@ -1,0 +1,423 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+namespace Infershot;
+
+internal sealed class GalleryWindow : Window
+{
+    private static readonly Brush Shell = GalleryButton.Brush("#171a21");
+    private static readonly Brush Edge = GalleryButton.Brush("#505967");
+    private static readonly Brush SelectedEdge = GalleryButton.Brush("#9cbad4");
+    private static readonly Brush Muted = GalleryButton.Brush("#9ca8b8");
+    private static readonly ControlTemplate TileSkin = GalleryButton.ButtonSkin();
+
+    private readonly CaptureSettings settings;
+    private readonly string configPath;
+    private readonly Int32Rect workArea;
+    private readonly Action<string> trace;
+    private readonly HashSet<string> selected;
+    private readonly StackPanel layout = new();
+    private readonly ContentControl cards = new();
+    private readonly StackPanel pagination;
+    private readonly GalleryButton close;
+    private readonly GalleryButton selectAll;
+    private readonly GalleryButton screenshots;
+    private readonly GalleryButton sheets;
+    private readonly GalleryButton copySheet;
+    private readonly GalleryButton archive;
+    private readonly GalleryButton trash;
+    private readonly GalleryButton previous;
+    private readonly GalleryButton next;
+    private readonly DispatcherTimer copiedTimer = new() { Interval = TimeSpan.FromMilliseconds(1500) };
+    private GalleryScan scan;
+    private GalleryOptions filters;
+    private GalleryItem[] visible = [];
+    private int page;
+    private bool manualPosition;
+    private bool ready;
+    private string? status;
+
+    public static int TileSize(Int32Rect area) => Math.Max(1, Math.Min(336, Math.Min(area.Width - 56, area.Height - 112)));
+    public bool Busy { get; private set; }
+
+    public GalleryWindow(CaptureSettings settings, string configPath, Int32Rect workArea, GalleryScan scan,
+        HashSet<string> selected, Action<string> trace)
+    {
+        this.settings = settings;
+        this.configPath = configPath;
+        this.workArea = workArea;
+        this.scan = scan;
+        this.selected = selected;
+        this.trace = trace;
+        filters = settings.Gallery;
+
+        WindowStyle = WindowStyle.None;
+        ResizeMode = ResizeMode.NoResize;
+        SizeToContent = SizeToContent.WidthAndHeight;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        ShowInTaskbar = false;
+        Topmost = true;
+        Background = Shell;
+        Content = layout;
+
+        close = new GalleryButton("close", "Close", Close, 24)
+        {
+            HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 2, 0)
+        };
+        var header = new Grid { Height = 26, Background = Brushes.Transparent };
+        header.Children.Add(close);
+        Vector? dragOffset = null;
+        header.MouseLeftButtonDown += (_, e) =>
+        {
+            if (Busy || !Native.GetCursorPos(out var pointer)) return;
+            dragOffset = new Point(pointer.X, pointer.Y) - PointToScreen(new Point());
+            header.CaptureMouse();
+            e.Handled = true;
+        };
+        void MoveHeader()
+        {
+            if (dragOffset is not { } offset || !Native.GetCursorPos(out var pointer)) return;
+            manualPosition = true;
+            Native.SetWindowPos(new WindowInteropHelper(this).Handle, 0,
+                (int)(pointer.X - offset.X), (int)(pointer.Y - offset.Y), 0, 0, 0x0015);
+        }
+        header.MouseMove += (_, _) => MoveHeader();
+        header.MouseLeftButtonUp += (_, _) => { MoveHeader(); header.ReleaseMouseCapture(); };
+        header.LostMouseCapture += (_, _) => dragOffset = null;
+        layout.Children.Add(header);
+        MouseEnter += (_, _) => UpdateClose();
+        MouseLeave += (_, _) => UpdateClose();
+        close.IsKeyboardFocusWithinChanged += (_, _) => UpdateClose();
+        UpdateClose();
+
+        cards.Margin = new Thickness(8, 0, 8, 8);
+        layout.Children.Add(cards);
+
+        var actions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(8, 0, 8, 6)
+        };
+        selectAll = Add(actions, "none", "Select all", ToggleSelection);
+        screenshots = Add(actions, "screenshots", "Show screenshots", () => ToggleFilter(false));
+        sheets = Add(actions, "sheets", "Show sheets", () => ToggleFilter(true));
+        copySheet = Add(actions, "copy", "Copy sheet", CopySheet, gap: 15);
+        archive = Add(actions, "archive", "Save ZIP archive", SaveArchive);
+        trash = Add(actions, "trash", "Delete images", DeleteSelection);
+        pagination = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(8, 0, 8, 6)
+        };
+        previous = Add(pagination, "previous", "Previous screenshots", () => ChangePage(-1));
+        next = Add(pagination, "next", "Next screenshots", () => ChangePage(1));
+        layout.Children.Add(pagination);
+        layout.Children.Add(actions);
+
+        SourceInitialized += (_, _) =>
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            Native.SetWindowPos(hwnd, 0, workArea.X + workArea.Width / 2, workArea.Y + workArea.Height / 2,
+                0, 0, 0x0015);
+            ApplyPixelScale();
+        };
+        Loaded += (_, _) =>
+        {
+            ready = true;
+            ApplyPixelScale();
+            Center();
+            if (!Activate()) Native.FocusWindow(new WindowInteropHelper(this).Handle);
+            trace($"gallery shown {scan.Items.Count}");
+        };
+        SizeChanged += (_, _) => { if (ready) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, Center); };
+        ContentRendered += (_, _) => Center();
+        DpiChanged += (_, _) => Dispatcher.BeginInvoke(ApplyPixelScale);
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape || Busy) return;
+            Close();
+            e.Handled = true;
+        };
+        Closing += (_, e) => e.Cancel = Busy;
+        Closed += (_, _) => copiedTimer.Stop();
+        copiedTimer.Tick += (_, _) => SetCopied(false);
+        RefreshItems();
+    }
+
+    private void ApplyPixelScale()
+    {
+        var dpi = VisualTreeHelper.GetDpi(this);
+        if (layout.LayoutTransform is not ScaleTransform scale ||
+            scale.ScaleX != 1 / dpi.DpiScaleX || scale.ScaleY != 1 / dpi.DpiScaleY)
+            layout.LayoutTransform = new ScaleTransform(1 / dpi.DpiScaleX, 1 / dpi.DpiScaleY);
+    }
+
+    private void Center()
+    {
+        if (manualPosition || !IsVisible) return;
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (!Native.GetWindowRect(hwnd, out var bounds)) return;
+        var x = workArea.X + (workArea.Width - (bounds.Right - bounds.Left)) / 2;
+        var y = workArea.Y + (workArea.Height - (bounds.Bottom - bounds.Top)) / 2;
+        if (bounds.Left != x || bounds.Top != y)
+            Native.SetWindowPos(hwnd, 0, x, y, 0, 0, 0x0015);
+    }
+
+    private void UpdateClose()
+    {
+        var show = IsMouseOver || close.IsKeyboardFocusWithin;
+        close.Opacity = show ? 1 : 0;
+        close.IsHitTestVisible = show;
+    }
+
+    private static GalleryButton Add(Panel parent, string icon, string name, Action action, int gap = 3)
+    {
+        var button = new GalleryButton(icon, name, action) { Margin = new Thickness(gap, 0, 3, 0) };
+        parent.Children.Add(button);
+        return button;
+    }
+
+    private void RefreshItems()
+    {
+        selected.IntersectWith(scan.Items.Select(item => item.File.Path));
+        visible = scan.Items.Where(item => filters.Includes(item.File.IsSheet)).ToArray();
+        var size = TileSize(workArea);
+        var columns = Math.Max(1, Math.Min(Math.Min(visible.Length, 6), (workArea.Width - 48) / (size + 8)));
+        var rows = Math.Max(1, (workArea.Height - 112) / (size + 8));
+        var pageSize = columns * rows;
+        var pages = Math.Max(1, (visible.Length + pageSize - 1) / pageSize);
+        page = Math.Clamp(page, 0, pages - 1);
+        pagination.Visibility = pages > 1 ? Visibility.Visible : Visibility.Collapsed;
+        previous.IsEnabled = page > 0;
+        next.IsEnabled = page + 1 < pages;
+        if (visible.Length == 0)
+        {
+            cards.Content = new TextBlock
+            {
+                Text = "No images match the active filters.", Foreground = Muted, FontFamily = settings.Font,
+                FontSize = 14, Margin = new Thickness(8, 20, 8, 20)
+            };
+        }
+        else
+        {
+            var batch = visible.Skip(page * pageSize).Take(pageSize).ToArray();
+            var grid = new UniformGrid { Columns = Math.Min(columns, batch.Length) };
+            foreach (var item in batch) grid.Children.Add(CreateTile(item, size));
+            cards.Content = grid;
+        }
+        UpdateStatus();
+    }
+
+    private Grid CreateTile(GalleryItem item, int size)
+    {
+        var tile = new Grid { Width = size, Height = size, Margin = new Thickness(4) };
+        var image = item.Thumbnail;
+        var button = new Button
+        {
+            Template = TileSkin, Background = Shell, BorderThickness = new Thickness(1), Cursor = Cursors.Hand,
+            Content = new Image { Source = image, Width = image.PixelWidth, Height = image.PixelHeight, Stretch = Stretch.Fill }
+        };
+        AutomationProperties.SetName(button, item.File.Name);
+        void UpdateSelection()
+        {
+            var active = selected.Contains(item.File.Path);
+            button.BorderBrush = active ? SelectedEdge : Edge;
+            AutomationProperties.SetItemStatus(button, active ? "Selected" : "Unselected");
+        }
+        button.Click += (_, _) =>
+        {
+            if (Busy) return;
+            if (!selected.Add(item.File.Path)) selected.Remove(item.File.Path);
+            UpdateSelection();
+            SetCopied(false);
+            UpdateStatus();
+        };
+        UpdateSelection();
+        tile.Children.Add(button);
+
+        var hover = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top, Background = Shell, Margin = new Thickness(0, 2, 2, 0),
+            Opacity = 0, IsHitTestVisible = false
+        };
+        hover.Children.Add(new GalleryButton("copy", $"Copy {item.File.Name}", () => CopyImage(item), 22));
+        hover.Children.Add(new GalleryButton("close", $"Delete {item.File.Name}", () => DeleteOne(item), 22));
+        tile.Children.Add(hover);
+        void Reveal()
+        {
+            var show = tile.IsMouseOver || tile.IsKeyboardFocusWithin;
+            hover.Opacity = show ? 1 : 0;
+            hover.IsHitTestVisible = show;
+        }
+        tile.MouseEnter += (_, _) => Reveal();
+        tile.MouseLeave += (_, _) => Reveal();
+        tile.IsKeyboardFocusWithinChanged += (_, _) => Reveal();
+        return tile;
+    }
+
+    private void ChangePage(int delta)
+    {
+        if (Busy) return;
+        page += delta;
+        RefreshItems();
+    }
+
+    private void ToggleSelection()
+    {
+        if (Busy) return;
+        var all = visible.All(item => selected.Contains(item.File.Path));
+        foreach (var item in visible)
+        {
+            if (all) selected.Remove(item.File.Path);
+            else selected.Add(item.File.Path);
+        }
+        SetCopied(false);
+        RefreshItems();
+    }
+
+    private async void ToggleFilter(bool sheet)
+    {
+        if (Busy) return;
+        var enabled = !filters.Includes(sheet);
+        await RunAction(async () =>
+        {
+            await Task.Run(() => CaptureSettings.SaveGalleryFilter(configPath, sheet, enabled));
+            filters = sheet ? filters with { ShowSheets = enabled } : filters with { ShowScreenshots = enabled };
+            page = 0;
+            SetCopied(false);
+            RefreshItems();
+        }, "Save screenshot filters", showError: true);
+    }
+
+    private GalleryItem[] Picked() => [.. visible.Where(item => selected.Contains(item.File.Path))];
+
+    private void UpdateStatus(string? message = null)
+    {
+        status = message;
+        var count = visible.Count(item => selected.Contains(item.File.Path));
+        var all = visible.Length > 0 && count == visible.Length;
+        selectAll.SetIcon(all ? "all" : "none", all ? "Clear selection" : "Select all");
+        selectAll.IsEnabled = !Busy && visible.Length > 0;
+        screenshots.SetToggle(filters.ShowScreenshots);
+        sheets.SetToggle(filters.ShowSheets);
+        screenshots.IsEnabled = sheets.IsEnabled = !Busy;
+        copySheet.IsEnabled = archive.IsEnabled = !Busy;
+        trash.IsEnabled = !Busy && GalleryStorage.DeleteTargets(visible, selected, scan.Generated, filters).Length > 0;
+        trash.SetIcon("trash", count > 0 && !all ? "Delete selected images" : "Delete all captures matching filters");
+        Title = "Infershot – screenshot manager – " + (message ?? $"{count} selected / {visible.Length} captures");
+    }
+
+    private void SetCopied(bool copied)
+    {
+        copiedTimer.Stop();
+        copySheet.SetIcon(copied ? "copied" : "copy", copied ? "Sheet copied" : "Copy sheet");
+        if (copied) copiedTimer.Start();
+    }
+
+    private async void CopyImage(GalleryItem item)
+    {
+        if (Busy) return;
+        await RunAction(async () =>
+        {
+            await CaptureOutput.CopyAsync(await Task.Run(item.FullImage));
+            UpdateStatus("Copied image");
+        }, "Copy image");
+    }
+
+    private async void CopySheet()
+    {
+        if (Busy) return;
+        SetCopied(false);
+        var items = Picked();
+        if (items.Length == 0) { UpdateStatus("Choose at least one screenshot"); return; }
+        await RunAction(async () =>
+        {
+            var (image, path) = await Task.Run(() =>
+            {
+                var sheet = GalleryStorage.BuildSheet(items);
+                var output = CaptureOutput.Save(sheet, settings with { FilenameMask = "ScreenSheet-{nnn}" });
+                return (sheet, output);
+            });
+            trace($"gallery saved sheet {path}");
+            try { await CaptureOutput.CopyAsync(image); }
+            catch (System.Runtime.InteropServices.ExternalException error)
+            {
+                UpdateStatus($"Saved {Path.GetFileName(path)}. Clipboard failed: {error.Message}");
+                return;
+            }
+            SetCopied(true);
+            UpdateStatus($"Saved {Path.GetFileName(path)}. Copied sheet – {image.PixelWidth} × {image.PixelHeight}");
+        }, "Copy sheet");
+    }
+
+    private async void SaveArchive()
+    {
+        if (Busy) return;
+        var items = Picked();
+        if (items.Length == 0) { UpdateStatus("Choose at least one screenshot"); return; }
+        var dialog = new SaveFileDialog
+        {
+            Title = "Save screenshot archive", InitialDirectory = settings.Folder,
+            FileName = "infershot-captures.zip", DefaultExt = ".zip", Filter = "ZIP archive|*.zip"
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        await RunAction(async () =>
+        {
+            await Task.Run(() => GalleryStorage.WriteArchive(dialog.FileName, items));
+            trace($"gallery saved archive {dialog.FileName}");
+            UpdateStatus($"Saved archive – {items.Length} screenshots");
+        }, "Save archive");
+    }
+
+    private void DeleteSelection() => Delete(() =>
+        GalleryStorage.DeleteTargets(visible, selected, GalleryStorage.CurrentGenerated(settings.Folder), filters));
+
+    private void DeleteOne(GalleryItem item) => Delete(() => [item.File]);
+
+    private async void Delete(Func<GalleryFile[]> targets)
+    {
+        if (Busy) return;
+        await RunAction(async () =>
+        {
+            try
+            {
+                await Task.Run(() => GalleryStorage.MoveToRecovery(settings.Folder, targets()));
+            }
+            finally
+            {
+                scan = await Task.Run(() => GalleryStorage.Read(settings, Math.Max(1, TileSize(workArea) - 4)));
+                SetCopied(false);
+                RefreshItems();
+            }
+        }, $"Delete images. Recovery folder: {GalleryStorage.RecoveryFolder}", showError: true);
+        if (scan.Items.Count == 0 && IsVisible) Close();
+    }
+
+    private async Task RunAction(Func<Task> run, string action, bool showError = false)
+    {
+        Busy = true;
+        UpdateStatus();
+        try { await run(); }
+        catch (Exception error)
+        {
+            trace($"gallery {action} failed: {error.Message}");
+            UpdateStatus($"{action}: {error.Message}");
+            if (showError) MessageBox.Show(this, error.Message, action, MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            Busy = false;
+            // Keep any completion message while refreshing the enabled state.
+            UpdateStatus(status);
+        }
+    }
+}

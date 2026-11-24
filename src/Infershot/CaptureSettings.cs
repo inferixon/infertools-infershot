@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Windows.Input;
 using System.Windows.Media;
 
@@ -8,7 +9,8 @@ namespace Infershot;
 
 internal sealed record CaptureSettings(
     string Folder, string Format, int Quality, string FilenameMask, bool Copy,
-    FontFamily Font, double FontPoints, MarkupOptions Markup, Shortcut Capture, Shortcut Save, Shortcut Cancel)
+    FontFamily Font, double FontPoints, MarkupOptions Markup, GalleryOptions Gallery,
+    Shortcut Capture, Shortcut Manager, Shortcut Save, Shortcut Cancel)
 {
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -36,15 +38,56 @@ internal sealed record CaptureSettings(
             mask.Length > 160)
             throw new FormatException("Filename mask must contain one {nnn} token and form a valid filename.");
 
-        var capture = Shortcut.Parse(String(hotkeys, "rectangle", "PrintScreen"));
-        if (capture.Key != Key.PrintScreen)
-            throw new FormatException("The rectangle shortcut must use PrintScreen.");
+        var capture = PrintShortcut(hotkeys, "rectangle", "PrintScreen");
+        var manager = PrintShortcut(hotkeys, "screenshot_manager", "Shift+PrintScreen");
+        var gallery = Property(root, "gallery");
         return new CaptureSettings(folder, format, Math.Clamp(Integer(root, "quality", 95), 1, 100), mask,
             Property(root, "copy_to_clipboard").ValueKind != JsonValueKind.False,
             new FontFamily(String(text, "font_family", "Palatino Linotype")),
-            Math.Clamp(Integer(text, "font_size", 24), 8, 96), LoadMarkup(root, hotkeys), capture,
+            Math.Clamp(Integer(text, "font_size", 24), 8, 96), LoadMarkup(root, hotkeys),
+            new GalleryOptions(Math.Clamp(Integer(gallery, "limit", 20), 1, 50),
+                Property(gallery, "show_screenshots").ValueKind != JsonValueKind.False,
+                Property(gallery, "show_sheets").ValueKind != JsonValueKind.False),
+            capture, manager,
             Shortcut.Parse(String(hotkeys, "save", "Enter")),
             Shortcut.Parse(String(hotkeys, "cancel", "Escape")));
+    }
+
+    private static Shortcut PrintShortcut(JsonElement hotkeys, string name, string fallback)
+    {
+        var shortcut = Shortcut.Parse(String(hotkeys, name, fallback));
+        if (shortcut.Key != Key.PrintScreen)
+            throw new FormatException($"The {name} shortcut must use PrintScreen.");
+        return shortcut;
+    }
+
+    public static void SaveGalleryFilter(string path, bool sheets, bool enabled)
+    {
+        var folder = Path.GetDirectoryName(path)!;
+        Directory.CreateDirectory(folder);
+        using var fileLock = new FileStream(Path.ChangeExtension(path, ".json.lock"),
+            FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
+        // Match the Python runtime's byte-range lock while merging a single key.
+        for (var attempt = 0; ; attempt++)
+        {
+            try { fileLock.Lock(fileLock.Length, 1); break; }
+            catch (IOException) when (attempt < 9) { Thread.Sleep(100); }
+        }
+        var root = File.Exists(path) ? JsonNode.Parse(File.ReadAllText(path)) as JsonObject : new JsonObject();
+        if (root is null) throw new FormatException("Invalid configuration object.");
+        if (root["gallery"] is null) root["gallery"] = new JsonObject();
+        if (root["gallery"] is not JsonObject gallery) throw new FormatException("Invalid gallery configuration.");
+        gallery[sheets ? "show_sheets" : "show_screenshots"] = enabled;
+        var temp = Path.Combine(folder, $"config-{Guid.NewGuid():N}.tmp");
+        try
+        {
+            File.WriteAllText(temp, root.ToJsonString(new JsonSerializerOptions(JsonSerializerOptions.Default)
+            {
+                WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+            }) + Environment.NewLine);
+            File.Move(temp, path, overwrite: true);
+        }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
     }
 
     private static MarkupOptions LoadMarkup(JsonElement root, JsonElement hotkeys)
@@ -110,6 +153,11 @@ internal sealed record CaptureSettings(
         return value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)
             ? number : fallback;
     }
+}
+
+internal sealed record GalleryOptions(int Limit, bool ShowScreenshots, bool ShowSheets)
+{
+    public bool Includes(bool sheet) => sheet ? ShowSheets : ShowScreenshots;
 }
 
 internal sealed record MarkupOptions(

@@ -15,9 +15,12 @@ internal sealed class Program : Application
     private bool swallowing;
     private bool opening;
     private SelectionWindow? overlay;
+    private GalleryWindow? gallery;
+    private readonly HashSet<string> gallerySelection = new(StringComparer.OrdinalIgnoreCase);
     private string configPath = CaptureSettings.DefaultPath;
     private string? tracePath;
     private ModifierKeys captureModifiers;
+    private ModifierKeys galleryModifiers;
 
     private Program()
     {
@@ -57,10 +60,12 @@ internal sealed class Program : Application
                 default: throw new ArgumentException($"Unknown argument {args[i]}.");
             }
         }
-        var capture = shortcut ?? CaptureSettings.Load(configPath).Capture;
+        var settings = CaptureSettings.Load(configPath);
+        var capture = shortcut ?? settings.Capture;
         if (capture.Key != Key.PrintScreen)
             throw new ArgumentException("The capture shortcut must use PrintScreen.");
         captureModifiers = capture.Modifiers;
+        galleryModifiers = settings.Manager.Modifiers;
     }
 
     protected override void OnStartup(StartupEventArgs e)
@@ -91,14 +96,20 @@ internal sealed class Program : Application
         if ((int)message is 0x100 or 0x104)
         {
             if (swallowing) return 1;
-            if (CurrentModifiers() == captureModifiers)
+            var modifiers = CurrentModifiers();
+            if (modifiers == galleryModifiers || modifiers == captureModifiers)
             {
                 swallowing = true;
-                if (!opening && overlay is null)
+                var manager = modifiers == galleryModifiers;
+                if (!opening && (manager || overlay is null) && gallery?.Busy != true)
                 {
                     opening = true;
                     var started = Stopwatch.GetTimestamp();
-                    Dispatcher.BeginInvoke(DispatcherPriority.Normal, () => OpenCapture(started));
+                    Dispatcher.BeginInvoke(DispatcherPriority.Normal, () =>
+                    {
+                        if (manager) OpenGallery();
+                        else OpenCapture(started);
+                    });
                 }
                 return 1;
             }
@@ -121,9 +132,12 @@ internal sealed class Program : Application
     {
         try
         {
+            var hideGallery = gallery is not null;
+            gallery?.Close();
             var (settings, desktop) = await Task.Run(() =>
             {
                 var config = CaptureSettings.Load(configPath);
+                if (hideGallery) Native.DwmFlush();
                 return (config, DesktopCapture.Grab());
             });
             Trace($"snapshot {desktop.Bounds} {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F1} ms");
@@ -139,6 +153,56 @@ internal sealed class Program : Application
         {
             Trace(error.ToString());
             MessageBox.Show(error.Message, "InferShot", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally { opening = false; }
+    }
+
+    private async void OpenGallery()
+    {
+        try
+        {
+            if (gallery is { } existing)
+            {
+                if (!existing.Activate()) Native.FocusWindow(new System.Windows.Interop.WindowInteropHelper(existing).Handle);
+                return;
+            }
+            var area = Native.WorkAreaAtCursor();
+            var (settings, scan) = await Task.Run(() =>
+            {
+                var config = CaptureSettings.Load(configPath);
+                return (config, GalleryStorage.Read(config, Math.Max(1, GalleryWindow.TileSize(area) - 4)));
+            });
+            if (scan.Items.Count == 0)
+            {
+                gallerySelection.Clear();
+                Trace("gallery empty");
+                return;
+            }
+            var suspended = overlay;
+            var window = new GalleryWindow(settings, configPath, area, scan, gallerySelection, Trace);
+            gallery = window;
+            window.Closed += (_, _) =>
+            {
+                gallery = null;
+                if (suspended is not null)
+                    Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+                    {
+                        if (overlay == suspended && gallery is null) suspended.Resume();
+                    });
+            };
+            suspended?.Hide();
+            try { window.Show(); }
+            catch
+            {
+                gallery = null;
+                suspended?.Resume();
+                throw;
+            }
+        }
+        catch (Exception error)
+        {
+            Trace(error.ToString());
+            MessageBox.Show(error.Message, "Screenshot manager", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally { opening = false; }
     }

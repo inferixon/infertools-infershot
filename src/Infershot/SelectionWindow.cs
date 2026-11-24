@@ -130,20 +130,15 @@ internal sealed partial class SelectionWindow : Window
 
     private void FocusOverlay()
     {
-        if (!Activate())
-        {
-            // The hook consumes PrintScreen before Windows can give this process
-            // a foreground activation grant. Borrow the current input queue only
-            // for the focus transition, then detach immediately.
-            var caller = Native.GetCurrentThreadId();
-            var other = Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), 0);
-            if (other != 0 && other != caller && Native.AttachThreadInput(caller, other, true))
-            {
-                try { Native.SetForegroundWindow(new WindowInteropHelper(this).Handle); }
-                finally { Native.AttachThreadInput(caller, other, false); }
-            }
-        }
+        if (!Activate()) Native.FocusWindow(new WindowInteropHelper(this).Handle);
         Keyboard.Focus(this);
+    }
+
+    public void Resume()
+    {
+        Show();
+        FocusOverlay();
+        if (editor is not null) Keyboard.Focus(editor);
     }
 
     private void OnDown(object sender, MouseButtonEventArgs e)

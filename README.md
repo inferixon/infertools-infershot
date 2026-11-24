@@ -244,15 +244,17 @@ and text. Pick a tool and use the same gestures and hotkeys listed above.
 The color and stroke choices come from the config. The eraser clears all
 annotations in one undoable action. `Enter` saves the capture and copies it to the
 clipboard after the active text edit has been committed with `Ctrl+Enter`.
+`Shift+PrintScreen` opens the folder-backed screenshot manager with the same
+selection, filters, sheet, archive, and recovery actions described above.
 
 The prototype reads `%LOCALAPPDATA%\Infershot\config.json` if available and
 defaults to PNG in the current user's Pictures/Screenshots folder. Run with
 `--config <path>` for a separate config or with
 `--hotkey Ctrl+Alt+PrintScreen` to use a different shortcut while testing.
 
-The interactive regression scripts `tests/windows/wpf_parity.py` and
-`tests/windows/wpf_markup.py` each take the built EXE and an empty scratch
-directory. They drive both implementations with mouse and keyboard input and
+The interactive regression scripts `tests/windows/wpf_parity.py`,
+`tests/windows/wpf_markup.py` and `tests/windows/wpf_gallery.py` each take the
+built EXE and an empty scratch directory. They drive both implementations with mouse and keyboard input and
 exercise the Windows clipboard. Use an unlocked test desktop and leave its
 mouse and keyboard idle during the run.
 

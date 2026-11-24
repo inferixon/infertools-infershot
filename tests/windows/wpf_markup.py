@@ -46,7 +46,7 @@ def same(first, second):
     return ImageChops.difference(first, second).getbbox() is None
 
 
-def exercise(name, at, open_capture, is_open, focus_overlay, folder, config):
+def exercise(name, at, open_capture, is_open, focus_overlay, folder, config, *, pid):
     settings = json.loads(config.read_text(encoding="utf-8"))
     settings.update(colors=["#ff2020", "#22c55e", "#e246ec"], stroke={"width": 5, "choices": [3, 5, 9, 13]},
                     cross={"size": 42}, question={"size": 54}, repair={"size": 60})

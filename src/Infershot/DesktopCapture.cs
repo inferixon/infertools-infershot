@@ -55,6 +55,34 @@ internal static class Native
     internal delegate nint HookProc(int code, nint message, nint data);
 
     [StructLayout(LayoutKind.Sequential)]
+    internal struct ScreenPoint { public int X, Y; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct ScreenRect { public int Left, Top, Right, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo { public uint Size; public ScreenRect Monitor, Work; public uint Flags; }
+
+    internal static Int32Rect WorkAreaAtCursor()
+    {
+        var info = new MonitorInfo { Size = (uint)Marshal.SizeOf<MonitorInfo>() };
+        if (GetCursorPos(out var point) && GetMonitorInfo(MonitorFromPoint(point, 2), ref info))
+            return new Int32Rect(info.Work.Left, info.Work.Top,
+                info.Work.Right - info.Work.Left, info.Work.Bottom - info.Work.Top);
+        return new Int32Rect(0, 0, VirtualMetric(0), VirtualMetric(1));
+    }
+
+    internal static void FocusWindow(nint hwnd)
+    {
+        if (GetForegroundWindow() == hwnd || SetForegroundWindow(hwnd)) return;
+        var caller = GetCurrentThreadId();
+        var other = GetWindowThreadProcessId(GetForegroundWindow(), 0);
+        if (other == 0 || other == caller || !AttachThreadInput(caller, other, true)) return;
+        try { SetForegroundWindow(hwnd); }
+        finally { AttachThreadInput(caller, other, false); }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     internal struct BitmapHeader
     {
         public uint Size;
@@ -67,6 +95,19 @@ internal static class Native
 
     [DllImport("user32.dll", EntryPoint = "GetSystemMetrics")]
     internal static extern int VirtualMetric(int metric);
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool GetCursorPos(out ScreenPoint point);
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool GetWindowRect(nint window, out ScreenRect rect);
+    [DllImport("user32.dll")]
+    private static extern nint MonitorFromPoint(ScreenPoint point, uint flags);
+    [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetMonitorInfo(nint monitor, ref MonitorInfo info);
+    [DllImport("dwmapi.dll")]
+    internal static extern int DwmFlush();
     [DllImport("user32.dll", SetLastError = true)]
     internal static extern nint GetDC(nint window);
     [DllImport("user32.dll")]

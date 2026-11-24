@@ -3,6 +3,7 @@
 import argparse
 import ctypes
 import json
+import os
 import re
 import subprocess
 import sys
@@ -194,7 +195,8 @@ def run_case(name, executable, work, fixture, exercise=None):
         )
         command = [sys.executable, "-B", "-c", entry, str(folder)]
         ready = "hook installed"
-    child = subprocess.Popen(command, cwd=ROOT)
+    child = subprocess.Popen(command, cwd=ROOT,
+                             env={**os.environ, "LOCALAPPDATA": str(folder / "profile")})
     try:
         wait_for(lambda: file_contains(trace, ready), f"{name} ready")
         time.sleep(.25)
@@ -233,11 +235,13 @@ def run_case(name, executable, work, fixture, exercise=None):
         if exercise is not None:
             def focus_overlay():
                 assert overlay and U.IsWindowVisible(overlay), f"{name}: capture window disappeared"
-                focus_test_window(overlay)
-                assert U.GetForegroundWindow() == overlay, f"{name}: capture lost the test desktop focus"
+                def active():
+                    focus_test_window(overlay)
+                    return U.GetForegroundWindow() == overlay
+                wait_for(active, f"{name} capture desktop focus")
 
             exercise(name, at, open_capture, lambda: overlay and U.IsWindowVisible(overlay),
-                     focus_overlay, folder, config)
+                     focus_overlay, folder, config, pid=child.pid)
             return
 
         overlay_times = []
