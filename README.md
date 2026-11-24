@@ -227,6 +227,32 @@ do not share mutable runtime files. `stop-infershot.ps1` stops only the exact
 installed script in the caller's session. Configuration stays beside the script;
 existing screenshot locations and preferences are retained.
 
+## Windows C# prototype
+
+With the .NET 10 SDK on Windows:
+
+```powershell
+dotnet build src/Infershot/Infershot.csproj -c Release
+$app = Start-Process ./src/Infershot/bin/Release/net10.0-windows/Infershot.exe -PassThru
+```
+
+Use `Stop-Process -InputObject $app` when finished.
+
+Press `PrintScreen`, drag a region, and use its handles to resize it.
+Pick **T** and click to start a note, or drag to size the font. `Enter` adds a
+line in the editor, `Ctrl+Enter` commits the note, and `Enter` saves the capture
+and copies it to the clipboard. `Esc` cancels an active edit or tool.
+
+The prototype reads `%LOCALAPPDATA%\Infershot\config.json` if available and
+defaults to PNG in the current user's Pictures/Screenshots folder. Run with
+`--config <path>` for a separate config or with
+`--hotkey Ctrl+Alt+PrintScreen` to use a different shortcut while testing.
+
+The interactive regression script `tests/windows/wpf_parity.py` takes the built
+EXE and an empty scratch directory. It drives both implementations with mouse
+and keyboard input and exercises the Windows clipboard. Use an unlocked test
+desktop and leave its mouse and keyboard idle during the run.
+
 ## License
 
 Infershot is released under the [MIT License](LICENSE). You may use, modify,
