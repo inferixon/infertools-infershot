@@ -100,7 +100,9 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
     def action(index):
         focus_test_window(window)
         _, _, right, bottom = rect()
-        drag((right - 8 - 216 + 17 + index * 34 + (12 if index >= 3 else 0), bottom - 20))
+        point = (right - 8 - 216 + 17 + index * 34 + (12 if index >= 3 else 0), bottom - 20)
+        drag(point)
+        return point
 
     def tile(index):
         left, top, _, _ = rect()
@@ -132,6 +134,17 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
     stats("0 selected / 3 captures")
     wait_for(lambda: rgb_near(tile(0), first_color) and rgb_near(tile(1), second_color)
              and rgb_near(tile(2), sheet_color), f"{name} newest-first thumbnail grid")
+    if name == "wpf":
+        x, y = action(0)
+        stats("3 selected / 3 captures")
+        assert min(rgb_at((x, y - 14))) < 225, "Pointer click drew a white focus border on the action icon"
+        action(0)
+        stats("0 selected / 3 captures")
+        chord(0x09)  # Tab to the screenshot filter.
+        chord(0x20)
+        stats("0 selected / 1 captures")
+        chord(0x20)
+        stats("0 selected / 3 captures")
     left, top, _, _ = rect()
     drag((left + 60, top + 10), (left + 115, top + 45))
     moved = rect()

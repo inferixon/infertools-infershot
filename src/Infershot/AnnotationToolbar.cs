@@ -132,7 +132,6 @@ internal sealed class AnnotationToolbar : Canvas
     private static ControlTemplate CreateTemplate()
     {
         var border = new FrameworkElementFactory(typeof(Border));
-        border.Name = "Chrome";
         border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
         border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
         border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
@@ -140,11 +139,7 @@ internal sealed class AnnotationToolbar : Canvas
         var content = new FrameworkElementFactory(typeof(ContentPresenter));
         content.SetValue(MarginProperty, new Thickness(-1));
         border.AppendChild(content);
-        var template = new ControlTemplate(typeof(Button)) { VisualTree = border };
-        var focus = new Trigger { Property = IsKeyboardFocusedProperty, Value = true };
-        focus.Setters.Add(new Setter(Border.BorderBrushProperty, Brushes.White, "Chrome"));
-        template.Triggers.Add(focus);
-        return template;
+        return new ControlTemplate(typeof(Button)) { VisualTree = border };
     }
 
     private static Brush Brush(string value)

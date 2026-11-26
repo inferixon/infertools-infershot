@@ -130,9 +130,6 @@
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Glyph" Property="Effect" Value="{StaticResource Glow}"/>
                             </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Ink}"/>
-                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -154,9 +151,6 @@
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Glyph" Property="Effect" Value="{StaticResource Glow}"/>
                             </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Ink}"/>
-                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -167,7 +161,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="CheckBox">
-                        <Border x:Name="Frame" BorderBrush="Transparent" BorderThickness="1" CornerRadius="6"
+                        <Border BorderBrush="Transparent" BorderThickness="1" CornerRadius="6"
                                 Background="Transparent" Padding="{TemplateBinding Padding}">
                             <StackPanel Orientation="Horizontal">
                                 <Path x:Name="Check" Data="M1,5 L4,8 10,2" Stroke="{DynamicResource Accent}" StrokeThickness="1.6"
@@ -183,9 +177,6 @@
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Glyph" Property="Effect" Value="{StaticResource Glow}"/>
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
