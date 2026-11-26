@@ -23,7 +23,10 @@ internal sealed class GalleryButton : Button
         ["trash"] = Geometry.Parse("M4,6 H20 M9,3 H15 M6,8 L7,21 H17 L18,8 M10,10 V18 M14,10 V18"),
         ["previous"] = Geometry.Parse("M16,5 L8,12 16,19"),
         ["next"] = Geometry.Parse("M8,5 L16,12 8,19"),
-        ["close"] = Geometry.Parse("M5,5 L19,19 M19,5 L5,19")
+        ["close"] = Geometry.Parse("M5,5 L19,19 M19,5 L5,19"),
+        ["apply"] = Geometry.Parse("M5,12 L10,17 19,7"),
+        ["folder"] = Geometry.Parse("M3,6 H10 L12,8 H21 V19 H3 Z"),
+        ["add-color"] = Geometry.Parse("M10,3 C8,7 5,10 5,14 A5,5 0 0 0 15,14 C15,10 12,7 10,3 Z M19,7 V15 M15,11 H23")
     };
     private static readonly Dictionary<string, DrawingImage> Icons = new();
     private static readonly Brush IconInk = Brush("#9cbad4");

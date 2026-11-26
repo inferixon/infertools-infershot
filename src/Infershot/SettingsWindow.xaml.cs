@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -27,6 +28,8 @@ internal partial class SettingsWindow : Window
     private readonly Dictionary<Tool, CheckBox> tools = new();
     private readonly TextBlock preview;
     private readonly WrapPanel swatches;
+    private readonly GalleryButton applyButton;
+    private readonly GalleryButton closeButton;
 
     public bool Busy { get; private set; }
 
@@ -36,20 +39,33 @@ internal partial class SettingsWindow : Window
         this.applied = applied;
         InitializeComponent();
         MaxHeight = Math.Max(MinHeight, SystemParameters.WorkArea.Height - 30);
+        if (SystemParameters.HighContrast)
+        {
+            Resources["Shell"] = SystemColors.WindowBrush;
+            Resources["Surface"] = SystemColors.WindowBrush;
+            Resources["Chrome"] = SystemColors.WindowTextBrush;
+            Resources["Ink"] = SystemColors.WindowTextBrush;
+            Resources["Muted"] = SystemColors.WindowTextBrush;
+            Resources["Accent"] = SystemColors.HighlightBrush;
+        }
+        applyButton = new GalleryButton("apply", "Apply", Apply, 32);
+        AutomationProperties.SetAutomationId(applyButton, "ApplyButton");
+        ApplySlot.Child = applyButton;
+        closeButton = new GalleryButton("close", "Close", Close, 28);
+        CloseSlot.Child = closeButton;
 
         var capture = Page("Capture");
         folder = TextField("ScreenshotFolder", "Screenshot folder", settings.Folder);
         var location = new DockPanel();
-        var browse = new Button { Content = "Browse…", Margin = new Thickness(8, 0, 0, 0) };
-        browse.Click += (_, _) => Browse();
+        var browse = new GalleryButton("folder", "Browse for screenshot folder", Browse, 32) { Margin = new Thickness(5, 0, 0, 0) };
         DockPanel.SetDock(browse, Dock.Right);
         location.Children.Add(browse);
         location.Children.Add(folder);
         AddRow(capture, "Screenshot folder", location);
         var formats = new StackPanel { Orientation = Orientation.Horizontal };
-        png = new RadioButton { Content = "PNG", GroupName = "format", IsChecked = settings.Format == "png", Foreground = Foreground };
+        png = new RadioButton { Content = "PNG", GroupName = "format", IsChecked = settings.Format == "png" };
         jpeg = new RadioButton { Content = "JPEG", GroupName = "format", IsChecked = settings.Format == "jpg",
-            Foreground = Foreground, Margin = new Thickness(18, 0, 0, 0) };
+            Margin = new Thickness(5, 0, 0, 0) };
         formats.Children.Add(png);
         formats.Children.Add(jpeg);
         AddRow(capture, "Format", formats);
@@ -64,7 +80,7 @@ internal partial class SettingsWindow : Window
         var keys = Page("Hotkeys");
         keys.Children.Add(new TextBlock
         {
-            Text = "Enter a key or a combination such as Ctrl+Enter. Capture and manager use PrintScreen. Mouse shortcuts use LeftMouse or RightMouse.",
+            Text = "Capture and manager use PrintScreen. Use LeftMouse or RightMouse for mouse bindings.",
             Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10)
         });
         foreach (var (key, label, value) in Hotkeys(settings))
@@ -89,8 +105,7 @@ internal partial class SettingsWindow : Window
         colors = TextField("Colors", "Colors in hexadecimal", string.Join(", ", settings.Markup.Colors
             .Select(item => "#" + item.Color.ToString()[3..])));
         var palette = new DockPanel();
-        var picker = new Button { Content = "Add color…", Margin = new Thickness(8, 0, 0, 0) };
-        picker.Click += (_, _) => AddColor();
+        var picker = new GalleryButton("add-color", "Add color", AddColor, 32) { Margin = new Thickness(5, 0, 0, 0) };
         DockPanel.SetDock(picker, Dock.Right);
         palette.Children.Add(picker);
         palette.Children.Add(colors);
@@ -105,6 +120,8 @@ internal partial class SettingsWindow : Window
         RefreshPreview();
 
         var icons = Page("Toolbar icons");
+        var toolGrid = new UniformGrid { Columns = 2 };
+        icons.Children.Add(toolGrid);
         foreach (var (tool, label) in AnnotationToolbar.BuiltInTools)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal };
@@ -113,13 +130,13 @@ internal partial class SettingsWindow : Window
             var box = new CheckBox
             {
                 Content = row, IsChecked = settings.ToolbarTools.Contains(tool),
-                Foreground = Foreground, VerticalContentAlignment = VerticalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 0, 4)
             };
             AutomationProperties.SetAutomationId(box, "Tool_" + AnnotationToolbar.ToolKey(tool));
             AutomationProperties.SetName(box, label);
             tools.Add(tool, box);
-            icons.Children.Add(box);
+            toolGrid.Children.Add(box);
         }
         Pages.SelectedIndex = 0;
 
@@ -138,6 +155,7 @@ internal partial class SettingsWindow : Window
             Header = title,
             Content = new ScrollViewer
             {
+                MaxHeight = Math.Max(120, MaxHeight - 118),
                 VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 Content = stack
@@ -228,11 +246,11 @@ internal partial class SettingsWindow : Window
         yield return ("arrow_finish", "Finish arrow", s.Markup.ArrowFinish.ToString());
     }
 
-    private async void Apply(object sender, RoutedEventArgs e)
+    private async void Apply()
     {
         if (Busy) return;
         Busy = true;
-        Pages.IsEnabled = ApplyButton.IsEnabled = CloseButton.IsEnabled = false;
+        Pages.IsEnabled = applyButton.IsEnabled = closeButton.IsEnabled = false;
         StatusText.Text = "";
         try
         {
@@ -285,7 +303,7 @@ internal partial class SettingsWindow : Window
         finally
         {
             Busy = false;
-            Pages.IsEnabled = ApplyButton.IsEnabled = CloseButton.IsEnabled = true;
+            Pages.IsEnabled = applyButton.IsEnabled = closeButton.IsEnabled = true;
         }
     }
 
@@ -305,5 +323,4 @@ internal partial class SettingsWindow : Window
             throw new FormatException("Starting a line and starting an arrow need different shortcuts.");
     }
 
-    private void CloseSettings(object sender, RoutedEventArgs e) => Close();
 }

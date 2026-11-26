@@ -1,71 +1,191 @@
 <Window x:Class="Infershot.SettingsWindow" x:ClassModifier="internal"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="InferShot Settings" Width="650" Height="606" MinWidth="505" MinHeight="365"
-        WindowStartupLocation="CenterScreen" Background="#131922" Foreground="#CED9E6"
-        FontFamily="Segoe UI" FontSize="14">
+        Title="InferShot Settings" Width="570" SizeToContent="Height" MinHeight="240" MinWidth="460"
+        WindowStyle="None" WindowStartupLocation="CenterScreen" Background="{DynamicResource Shell}"
+        Foreground="{DynamicResource Ink}" FontFamily="Palatino Linotype" FontSize="14" UseLayoutRounding="True">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="34" ResizeBorderThickness="5" GlassFrameThickness="0" CornerRadius="0"/>
+    </WindowChrome.WindowChrome>
     <Window.Resources>
-        <SolidColorBrush x:Key="Surface" Color="#1D2631"/>
-        <SolidColorBrush x:Key="Chrome" Color="#354457"/>
-        <SolidColorBrush x:Key="Ink" Color="#EEF4FB"/>
-        <SolidColorBrush x:Key="Muted" Color="#A7B7C7"/>
-        <SolidColorBrush x:Key="Accent" Color="#6F9DCB"/>
+        <SolidColorBrush x:Key="Shell" Color="#171A21"/>
+        <SolidColorBrush x:Key="Surface" Color="#222630"/>
+        <SolidColorBrush x:Key="Chrome" Color="#505967"/>
+        <SolidColorBrush x:Key="Ink" Color="#EEF2F7"/>
+        <SolidColorBrush x:Key="Muted" Color="#9CA8B8"/>
+        <SolidColorBrush x:Key="Accent" Color="#9CBAD4"/>
+        <DropShadowEffect x:Key="Glow" Color="#C9E2FB" ShadowDepth="0" BlurRadius="8" Opacity="0.75"/>
         <Style TargetType="TextBox">
-            <Setter Property="Background" Value="{StaticResource Surface}"/>
-            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource Chrome}"/>
-            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="Background" Value="{DynamicResource Surface}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Chrome}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource Ink}"/>
+            <Setter Property="SelectionBrush" Value="{DynamicResource Accent}"/>
+            <Setter Property="Padding" Value="8,4"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="MinHeight" Value="32"/>
-        </Style>
-        <Style TargetType="Button">
-            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
-            <Setter Property="Background" Value="{StaticResource Surface}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource Chrome}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="12,5"/>
-            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="MinHeight" Value="30"/>
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Frame" CornerRadius="6" Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="Frame" CornerRadius="6" Padding="{TemplateBinding Padding}"
+                                Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Accent}"/>
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Ink}"/>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Frame" Property="Opacity" Value="0.55"/>
+                                <Setter TargetName="Frame" Property="Opacity" Value="0.45"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style TargetType="TabItem">
-            <Setter Property="Foreground" Value="{StaticResource Muted}"/>
-            <Setter Property="Padding" Value="12,8"/>
+        <Style TargetType="ComboBox">
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="Background" Value="{DynamicResource Surface}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition/>
+                                <ColumnDefinition Width="32"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.ColumnSpan="2" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Chrome}"
+                                    BorderThickness="1" CornerRadius="6"/>
+                            <TextBox x:Name="PART_EditableTextBox" Margin="1,1,0,1"/>
+                            <ToggleButton Grid.Column="1" Focusable="False" ClickMode="Press"
+                                          AutomationProperties.Name="Show fonts"
+                                          IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border Background="Transparent">
+                                            <Path x:Name="Glyph" Data="M0,0 L4,4 8,0" Stroke="{DynamicResource Accent}"
+                                                  StrokeThickness="1.6" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Glyph" Property="Effect" Value="{StaticResource Glow}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <Popup x:Name="PART_Popup" Grid.ColumnSpan="2" Placement="Bottom"
+                                   IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True">
+                                <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Chrome}" BorderThickness="1"
+                                        CornerRadius="6" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
+                                    <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+                                        <ItemsPresenter/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="Choice" Background="Transparent" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Choice" Property="Background" Value="{DynamicResource Shell}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Badge" TargetType="Control">
+            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+            <Setter Property="Padding" Value="10,5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style TargetType="TabItem" BasedOn="{StaticResource Badge}">
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TabItem">
-                        <Border x:Name="Frame" CornerRadius="6" Background="Transparent" BorderBrush="Transparent"
-                                BorderThickness="1" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter ContentSource="Header"/>
+                        <Border x:Name="Frame" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter x:Name="Glyph" ContentSource="Header"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Frame" Property="Background" Value="{StaticResource Surface}"/>
-                                <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Accent}"/>
-                                <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Glyph" Property="Effect" Value="{StaticResource Glow}"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Ink}"/>
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Ink}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="RadioButton" BasedOn="{StaticResource Badge}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Frame" CornerRadius="6" Background="Transparent" BorderThickness="1"
+                                BorderBrush="Transparent" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter x:Name="Glyph"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Glyph" Property="Effect" Value="{StaticResource Glow}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Ink}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="CheckBox" BasedOn="{StaticResource Badge}">
+            <Setter Property="Padding" Value="3,1"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Border x:Name="Frame" BorderBrush="Transparent" BorderThickness="1" CornerRadius="6"
+                                Background="Transparent" Padding="{TemplateBinding Padding}">
+                            <StackPanel Orientation="Horizontal">
+                                <Path x:Name="Check" Data="M1,5 L4,8 10,2" Stroke="{DynamicResource Accent}" StrokeThickness="1.6"
+                                      Width="13" VerticalAlignment="Center" Opacity="0"/>
+                                <ContentPresenter x:Name="Glyph" VerticalAlignment="Center" Opacity=".65"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Check" Property="Opacity" Value="1"/>
+                                <Setter TargetName="Glyph" Property="Opacity" Value="1"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Glyph" Property="Effect" Value="{StaticResource Glow}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -73,33 +193,38 @@
             </Setter>
         </Style>
     </Window.Resources>
-    <Grid Margin="22">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-        <TabControl x:Name="Pages" Background="Transparent" BorderThickness="0">
-            <TabControl.Template>
-                <ControlTemplate TargetType="TabControl">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
-                        <TabPanel x:Name="HeaderPanel" IsItemsHost="True"/>
-                        <ContentPresenter x:Name="PART_SelectedContentHost" Grid.Row="1"
-                                          ContentSource="SelectedContent" Margin="0,14,0,0"/>
-                    </Grid>
-                </ControlTemplate>
-            </TabControl.Template>
-        </TabControl>
-        <DockPanel Grid.Row="1" Margin="0,14,0,0" LastChildFill="True">
-            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                <Button x:Name="ApplyButton" Content="Apply" MinWidth="88" Margin="8,0" Click="Apply"/>
-                <Button x:Name="CloseButton" Content="Close" MinWidth="75" Click="CloseSettings"/>
-            </StackPanel>
-            <TextBlock x:Name="StatusText" TextWrapping="Wrap" VerticalAlignment="Center"
-                       AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="Status"/>
-        </DockPanel>
-    </Grid>
+    <Border BorderBrush="{DynamicResource Chrome}" BorderThickness="1">
+        <Grid Margin="14,0,14,10">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="34"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <TextBlock Text="Settings" VerticalAlignment="Center" Foreground="{DynamicResource Ink}"/>
+            <Border x:Name="CloseSlot" HorizontalAlignment="Right" VerticalAlignment="Center"
+                    WindowChrome.IsHitTestVisibleInChrome="True"/>
+            <TabControl x:Name="Pages" Grid.Row="1" Background="Transparent" BorderThickness="0">
+                <TabControl.Template>
+                    <ControlTemplate TargetType="TabControl">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <Border BorderBrush="{DynamicResource Chrome}" BorderThickness="0,0,0,1">
+                                <TabPanel x:Name="HeaderPanel" IsItemsHost="True"/>
+                            </Border>
+                            <ContentPresenter x:Name="PART_SelectedContentHost" Grid.Row="1"
+                                              ContentSource="SelectedContent" Margin="0,12,0,0"/>
+                        </Grid>
+                    </ControlTemplate>
+                </TabControl.Template>
+            </TabControl>
+            <DockPanel Grid.Row="2" Margin="0,8,0,0" LastChildFill="True">
+                <Border x:Name="ApplySlot" DockPanel.Dock="Right"/>
+                <TextBlock x:Name="StatusText" TextWrapping="Wrap" VerticalAlignment="Center"
+                           AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="Status"/>
+            </DockPanel>
+        </Grid>
+    </Border>
 </Window>
