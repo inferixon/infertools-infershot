@@ -30,8 +30,7 @@ internal sealed class GalleryWindow : Window
     private readonly StackPanel pagination;
     private readonly GalleryButton close;
     private readonly GalleryButton selectAll;
-    private readonly GalleryButton screenshots;
-    private readonly GalleryButton sheets;
+    private readonly GalleryButton viewMode;
     private readonly GalleryButton copySheet;
     private readonly GalleryButton archive;
     private readonly GalleryButton trash;
@@ -59,6 +58,8 @@ internal sealed class GalleryWindow : Window
         this.selected = selected;
         this.trace = trace;
         filters = settings.Gallery;
+        if (!scan.Items.Any(item => filters.Includes(item.File.IsSheet)))
+            filters = filters with { ShowSheets = !filters.ShowSheets };
 
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
@@ -108,8 +109,7 @@ internal sealed class GalleryWindow : Window
             Margin = new Thickness(8, 0, 8, 6)
         };
         selectAll = Add(actions, "none", "Select all", ToggleSelection);
-        screenshots = Add(actions, "screenshots", "Show screenshots", () => ToggleFilter(false));
-        sheets = Add(actions, "sheets", "Show sheets", () => ToggleFilter(true));
+        viewMode = Add(actions, "screenshots", "Show sheets", ToggleViewMode);
         copySheet = Add(actions, "copy", "Copy sheet", CopySheet, gap: 15);
         archive = Add(actions, "archive", "Save ZIP archive", SaveArchive);
         trash = Add(actions, "trash", "Delete images", DeleteSelection);
@@ -285,18 +285,18 @@ internal sealed class GalleryWindow : Window
         RefreshItems();
     }
 
-    private async void ToggleFilter(bool sheet)
+    private async void ToggleViewMode()
     {
-        if (Busy) return;
-        var enabled = !filters.Includes(sheet);
+        if (Busy || !viewMode.IsEnabled) return;
+        var showSheets = !filters.ShowSheets;
         await RunAction(async () =>
         {
-            await Task.Run(() => CaptureSettings.SaveGalleryFilter(configPath, sheet, enabled));
-            filters = sheet ? filters with { ShowSheets = enabled } : filters with { ShowScreenshots = enabled };
+            await Task.Run(() => CaptureSettings.SaveGalleryMode(configPath, showSheets));
+            filters = filters with { ShowSheets = showSheets };
             page = 0;
             SetCopied(false);
             RefreshItems();
-        }, "Save screenshot filters", showError: true);
+        }, "Save gallery view", showError: true);
     }
 
     private GalleryItem[] Picked() => [.. visible.Where(item => selected.Contains(item.File.Path))];
@@ -308,11 +308,12 @@ internal sealed class GalleryWindow : Window
         var all = visible.Length > 0 && count == visible.Length;
         selectAll.SetIcon(all ? "all" : "none", all ? "Clear selection" : "Select all");
         selectAll.IsEnabled = !Busy && visible.Length > 0;
-        screenshots.SetToggle(filters.ShowScreenshots);
-        sheets.SetToggle(filters.ShowSheets);
-        screenshots.IsEnabled = sheets.IsEnabled = !Busy;
-        copySheet.IsEnabled = archive.IsEnabled = !Busy;
-        trash.IsEnabled = !Busy && GalleryStorage.DeleteTargets(visible, selected, scan.Generated, filters).Length > 0;
+        viewMode.SetIcon(filters.ShowSheets ? "sheets" : "screenshots",
+            filters.ShowSheets ? "Showing sheets. Switch to screenshots" : "Showing screenshots. Switch to sheets");
+        viewMode.IsEnabled = scan.Items.Any(item => !filters.Includes(item.File.IsSheet));
+        copySheet.IsEnabled = archive.IsEnabled = !Busy && count > 0;
+        trash.IsEnabled = !Busy && visible.Length > 0 &&
+            GalleryStorage.DeleteTargets(visible, selected, scan.Generated, filters).Length > 0;
         trash.SetIcon("trash", count > 0 && !all ? "Delete selected images" : "Delete all captures matching filters");
         Title = "Infershot – screenshot manager – " + (message ?? $"{count} selected / {visible.Length} captures");
     }
@@ -349,6 +350,8 @@ internal sealed class GalleryWindow : Window
                 return (sheet, output);
             });
             trace($"gallery saved sheet {path}");
+            if (filters.ShowSheets) page = 0;
+            await ReloadItems();
             try { await CaptureOutput.CopyAsync(image); }
             catch (System.Runtime.InteropServices.ExternalException error)
             {
@@ -395,12 +398,17 @@ internal sealed class GalleryWindow : Window
             }
             finally
             {
-                scan = await Task.Run(() => GalleryStorage.Read(settings, Math.Max(1, TileSize(workArea) - 4)));
                 SetCopied(false);
-                RefreshItems();
+                await ReloadItems();
             }
         }, $"Delete images. Recovery folder: {GalleryStorage.RecoveryFolder}", showError: true);
         if (scan.Items.Count == 0 && IsVisible) Close();
+    }
+
+    private async Task ReloadItems()
+    {
+        scan = await Task.Run(() => GalleryStorage.Read(settings, Math.Max(1, TileSize(workArea) - 4)));
+        RefreshItems();
     }
 
     private async Task RunAction(Func<Task> run, string action, bool showError = false)

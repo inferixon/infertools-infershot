@@ -31,7 +31,6 @@ internal sealed class GalleryButton : Button
     private static readonly Dictionary<string, DrawingImage> Icons = new();
     private static readonly Brush IconInk = Brush("#9cbad4");
     private readonly Image glyph;
-    private bool dim;
 
     public GalleryButton(string icon, string label, Action click, int size = 28)
     {
@@ -65,16 +64,9 @@ internal sealed class GalleryButton : Button
         AutomationProperties.SetName(this, label);
     }
 
-    public void SetToggle(bool active)
-    {
-        dim = !active;
-        AutomationProperties.SetItemStatus(this, active ? "On" : "Off");
-        Refresh();
-    }
-
     private void Refresh()
     {
-        glyph.Opacity = IsEnabled && !dim ? 1 : .55;
+        glyph.Opacity = IsEnabled ? 1 : .55;
         glyph.Effect = IsEnabled && IsMouseOver ? Glow : null;
     }
 

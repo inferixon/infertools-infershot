@@ -66,9 +66,12 @@ internal static class GalleryStorage
         var files = Enumerate(settings.Folder).OrderByDescending(file => file.Modified)
             .ThenByDescending(file => file.Name, StringComparer.OrdinalIgnoreCase).ToArray();
         var items = new List<GalleryItem>();
+        var shotCount = 0;
+        var sheetCount = 0;
+        var limit = settings.Gallery.Limit;
         foreach (var file in files)
         {
-            if (!file.IsImage) continue;
+            if (!file.IsImage || (file.IsSheet ? sheetCount : shotCount) >= limit) continue;
             try
             {
                 byte[] bytes = File.ReadAllBytes(file.Path);
@@ -84,7 +87,9 @@ internal static class GalleryStorage
                     ? GalleryItem.Decode(bytes, Math.Min(thumbnailSize, width))
                     : GalleryItem.Decode(bytes, decodeHeight: Math.Min(thumbnailSize, height));
                 items.Add(new GalleryItem(file, bytes, width, height, preview));
-                if (items.Count >= settings.Gallery.Limit) break;
+                if (file.IsSheet) sheetCount++;
+                else shotCount++;
+                if (shotCount == limit && sheetCount == limit) break;
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or
                 NotSupportedException or ArgumentException or InvalidOperationException)

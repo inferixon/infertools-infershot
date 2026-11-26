@@ -52,7 +52,7 @@ internal sealed record CaptureSettings(
             new FontFamily(String(text, "font_family", "Palatino Linotype")),
             Math.Clamp(Integer(text, "font_size", 24), 8, 96), LoadMarkup(root, hotkeys),
             new GalleryOptions(Math.Clamp(Integer(gallery, "limit", 20), 1, 50),
-                Property(gallery, "show_screenshots").ValueKind != JsonValueKind.False,
+                Property(gallery, "show_screenshots").ValueKind == JsonValueKind.False &&
                 Property(gallery, "show_sheets").ValueKind != JsonValueKind.False),
             capture, manager,
             Shortcut.Parse(String(hotkeys, "save", "Enter")),
@@ -80,8 +80,12 @@ internal sealed record CaptureSettings(
         return shortcut;
     }
 
-    public static void SaveGalleryFilter(string path, bool sheets, bool enabled) =>
-        Update(path, root => Section(root, "gallery")[sheets ? "show_sheets" : "show_screenshots"] = enabled);
+    public static void SaveGalleryMode(string path, bool showSheets) => Update(path, root =>
+    {
+        var gallery = Section(root, "gallery");
+        gallery["show_screenshots"] = !showSheets;
+        gallery["show_sheets"] = showSheets;
+    });
 
     internal static JsonObject Section(JsonObject root, string key)
     {
@@ -186,9 +190,9 @@ internal sealed record CaptureSettings(
     }
 }
 
-internal sealed record GalleryOptions(int Limit, bool ShowScreenshots, bool ShowSheets)
+internal sealed record GalleryOptions(int Limit, bool ShowSheets)
 {
-    public bool Includes(bool sheet) => sheet ? ShowSheets : ShowScreenshots;
+    public bool Includes(bool sheet) => sheet == ShowSheets;
 }
 
 internal sealed record MarkupOptions(

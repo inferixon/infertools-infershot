@@ -47,6 +47,7 @@ def rgb_at(point):
 
 
 def exercise(name, at, open_capture, capture_visible, focus_capture, folder, config, *, pid):
+    wpf = name == "wpf"
     screens = folder / "screens"
     screens.mkdir()
     raw = json.loads(config.read_text(encoding="utf-8"))
@@ -62,10 +63,11 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
         return path
 
     first_color, second_color, sheet_color = (221, 30, 45), (43, 186, 54), (41, 52, 234)
+    photo_color = (118, 39, 92)
     first = fixture(screens / "ScreenShot-010.png", 500, (160, 90), first_color)
     second = fixture(screens / "ScreenShot-010.jpg", 400, (136, 120), second_color)
     original_sheet = fixture(screens / "ScreenSheet-001.png", 300, (122, 90), sheet_color)
-    photo = fixture(screens / "holiday.png", 200, (140, 88), (118, 39, 92))
+    photo = fixture(screens / "holiday.png", 200, (140, 88), photo_color)
     older = fixture(screens / "ScreenShot-old.png", 100, (140, 88), (29, 110, 91))
     old_sheet = fixture(screens / "ScreenSheet-003.png", 240, (140, 88), (29, 135, 180))
     raw_capture = screens / "ScreenShot-old.raw"
@@ -100,7 +102,11 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
     def action(index):
         focus_test_window(window)
         _, _, right, bottom = rect()
-        point = (right - 8 - 216 + 17 + index * 34 + (12 if index >= 3 else 0), bottom - 20)
+        if wpf:
+            index -= int(index >= 2)
+        bar_width = 182 if wpf else 216
+        gap = 12 if index >= (2 if wpf else 3) else 0
+        point = (right - 8 - bar_width + 17 + index * 34 + gap, bottom - 20)
         drag(point)
         return point
 
@@ -133,16 +139,17 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
     window = open_manager()
     stats("0 selected / 3 captures")
     wait_for(lambda: rgb_near(tile(0), first_color) and rgb_near(tile(1), second_color)
-             and rgb_near(tile(2), sheet_color), f"{name} newest-first thumbnail grid")
+             and rgb_near(tile(2), photo_color if wpf else sheet_color), f"{name} newest-first thumbnail grid")
     if name == "wpf":
         x, y = action(0)
         stats("3 selected / 3 captures")
         assert min(rgb_at((x, y - 14))) < 225, "Pointer click drew a white focus border on the action icon"
         action(0)
         stats("0 selected / 3 captures")
-        chord(0x09)  # Tab to the screenshot filter.
+        chord(0x09)  # Tab to the view switcher.
         chord(0x20)
-        stats("0 selected / 1 captures")
+        stats("0 selected / 2 captures")
+        wait_for(lambda: rgb_near(tile(0), sheet_color), "sheets-only view")
         chord(0x20)
         stats("0 selected / 3 captures")
     left, top, _, _ = rect()
@@ -209,33 +216,66 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
     assert second.exists() and original_sheet.exists() and photo.exists() and nested_file.exists(), name
     stats("0 selected / 3 captures")
 
-    action(2)  # Hide sheets. Only the JPG fits within the newest three.
-    stats("0 selected / 1 captures")
-    persisted = json.loads(config.read_text(encoding="utf-8"))
-    assert persisted["gallery"]["show_sheets"] is False and persisted["gallery"]["keep_unknown"] == ["зберегти"], name
-    assert persisted["keep_unknown"] == {"other": 17}, name
-    close_manager(hover=True)
-    window = open_manager()
-    stats("0 selected / 1 captures")
+    new_sheet_in_sheets_view = None
+    if wpf:
+        action(2)
+        stats("0 selected / 3 captures")
+        persisted = json.loads(config.read_text(encoding="utf-8"))
+        assert persisted["gallery"]["show_sheets"] is True
+        assert persisted["gallery"]["show_screenshots"] is False
+        assert persisted["gallery"]["keep_unknown"] == ["зберегти"]
+        assert persisted["keep_unknown"] == {"other": 17}
+        close_manager(hover=True)
+        window = open_manager()
+        stats("0 selected / 3 captures")
+        drag(tile(0))
+        stats("1 selected / 3 captures")
+        action(3)
+        new_sheet_in_sheets_view = screens / "ScreenSheet-005.png"
+        wait_for(lambda: title(window).startswith(PREFIX + "Saved ScreenSheet-005.png. Copied sheet"),
+                 "new sheet saved from the sheets view")
+        assert new_sheet_in_sheets_view.exists()
+        left, top, _, _ = rect()
+        drag((left + 332, top + 46))
+        wait_for(lambda: not new_sheet_in_sheets_view.exists(), "new sheet immediately appears at the front")
+        stats("1 selected / 3 captures")
+        drag(tile(0))
+        stats("0 selected / 3 captures")
+        action(1)
+        stats("0 selected / 3 captures")
+        action(5)
+        wait_for(lambda: not second.exists() and not older.exists() and not raw_capture.exists(), "generated sweep")
+        stats("0 selected / 1 captures")
+        action(2)
+        stats("0 selected / 3 captures")
+    else:
+        action(2)  # Hide sheets. Only the JPG fits within the newest three.
+        stats("0 selected / 1 captures")
+        persisted = json.loads(config.read_text(encoding="utf-8"))
+        assert persisted["gallery"]["show_sheets"] is False and persisted["gallery"]["keep_unknown"] == ["зберегти"], name
+        assert persisted["keep_unknown"] == {"other": 17}, name
+        close_manager(hover=True)
+        window = open_manager()
+        stats("0 selected / 1 captures")
 
-    action(1)
-    stats("0 selected / 0 captures")
-    action(5)  # Disabled with both filters off.
-    assert second.exists() and new_sheet.exists(), name
-    action(1)
-    stats("0 selected / 1 captures")
-    action(5)  # None selected: delete generated screenshots beyond the gallery limit too.
-    wait_for(lambda: not second.exists() and not older.exists() and not raw_capture.exists(), f"{name} generated sweep")
-    assert original_sheet.exists() and old_sheet.exists() and new_sheet.exists() and photo.exists(), name
+        action(1)
+        stats("0 selected / 0 captures")
+        action(5)  # Disabled with both filters off.
+        assert second.exists() and new_sheet.exists(), name
+        action(1)
+        stats("0 selected / 1 captures")
+        action(5)  # None selected: delete generated screenshots beyond the gallery limit too.
+        wait_for(lambda: not second.exists() and not older.exists() and not raw_capture.exists(), f"{name} generated sweep")
+        assert original_sheet.exists() and old_sheet.exists() and new_sheet.exists() and photo.exists(), name
 
-    stats("0 selected / 0 captures")
-    action(1)
-    wait_for(lambda: not json.loads(config.read_text(encoding="utf-8"))["gallery"]["show_screenshots"],
-             f"{name} screenshots filter persisted")
-    action(2)
-    stats("0 selected / 3 captures")
+        stats("0 selected / 0 captures")
+        action(1)
+        wait_for(lambda: not json.loads(config.read_text(encoding="utf-8"))["gallery"]["show_screenshots"],
+                 f"{name} screenshots filter persisted")
+        action(2)
+        stats("0 selected / 3 captures")
     left, top, _, _ = rect()
-    drag((left + 336, top + 41))  # Newest sheet, per-tile X.
+    drag((left + 336, top + 41))  # Newest sheet, per-tile delete.
     wait_for(lambda: not new_sheet.exists(), f"{name} single-thumbnail delete")
     stats("0 selected / 2 captures")
     action(0)
@@ -243,6 +283,15 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
     action(5)
     wait_for(lambda: not original_sheet.exists() and not old_sheet.exists(), f"{name} all selected sheets delete")
     stats("0 selected / 0 captures")
+    if wpf:
+        for index in (3, 4, 5):  # No sheets: copy, archive and delete are disabled.
+            action(index)
+            stats("0 selected / 0 captures")
+            assert find_window(pid, lambda text: text == "Save screenshot archive") is None
+        action(1)
+        stats("0 selected / 1 captures")
+        action(2)  # No sheets left, so the view switch is now disabled.
+        stats("0 selected / 1 captures")
     assert photo.exists() and nested_file.exists() and sidecar.exists() and archive.exists(), name
     restored = {}
     for manifest in recovery.glob("*/restore.json"):
@@ -252,8 +301,11 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
             file = manifest.parent / filename
             assert file.exists(), (name, file)
             restored[filename] = file
-    assert {first.name, second.name, older.name, raw_capture.name, new_sheet.name,
-            original_sheet.name, old_sheet.name} == set(restored), (name, restored.keys())
+    expected = {first.name, second.name, older.name, raw_capture.name, new_sheet.name,
+                original_sheet.name, old_sheet.name}
+    if new_sheet_in_sheets_view is not None:
+        expected.add(new_sheet_in_sheets_view.name)
+    assert expected == set(restored), (name, restored.keys())
     close_manager()
 
     # Interaction with a live capture must keep its selection and restore its focus.
