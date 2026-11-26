@@ -39,7 +39,11 @@ internal sealed class Program : Application
         {
             app.Configure(args);
             using var instance = new Mutex(true, @"Local\InferShot.Wpf", out var first);
-            if (!first) return;
+            if (!first)
+            {
+                if (app.showSettingsOnStartup) TrayIcon.RequestSettings();
+                return;
+            }
             app.Run();
         }
         catch (Exception error)

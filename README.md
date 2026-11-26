@@ -4,6 +4,22 @@ Infershot is a lightweight Windows screenshot tool for fast capture and visual Q
 It runs in the background, saves numbered screenshots, copies them to the clipboard,
 and adds colored annotations before saving a selected region.
 
+## InferShot 2.0 for Windows
+
+The C#/WPF build runs on Windows 11. The self-contained x64 package includes
+the .NET Desktop Runtime. Open Settings from the tray icon or Start menu.
+
+To build the installer, use the .NET SDK pinned in `global.json` and
+[Inno Setup 6.7.4](https://jrsoftware.org/inno-setup/downloads). Choose a new
+output directory and point the build script to the Inno Setup compiler.
+
+```powershell
+.\scripts\build-release.ps1 -OutputDirectory C:\build\infershot-2.0 -InnoCompiler 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+```
+
+The script packages the app and prints the SHA-256 of the unsigned installer.
+The Python instructions below apply to InferShot 1.5.
+
 ![Infershot selection frame and complete toolbar over a QA demo with four JavaScript bugs marked in red and one positive note in green](assets/infershot-qa-demo.png)
 
 ![Infershot design review with spacing measurements, missing-button markup, a duplicate navigation item, and positive feedback on the primary action](assets/infershot-design-demo.png)

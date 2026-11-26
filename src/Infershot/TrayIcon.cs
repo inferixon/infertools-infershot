@@ -8,12 +8,15 @@ namespace Infershot;
 internal sealed class TrayIcon : IDisposable
 {
     private const int Notification = 0x8001;
+    private const string WindowName = "InferShot Tray";
+    private const string SettingsMessage = "InferShot.OpenSettings.d550da51";
     private readonly Drawing.Icon icon;
     private readonly HwndSource window;
     private readonly Action settings;
     private readonly Action exit;
     private readonly Action<string> trace;
     private readonly uint taskbarCreated;
+    private readonly uint settingsRequested;
     private NotificationData data;
     private bool menuOpen;
 
@@ -23,8 +26,9 @@ internal sealed class TrayIcon : IDisposable
         this.exit = exit;
         this.trace = trace;
         icon = CreateIcon();
-        window = new HwndSource(new HwndSourceParameters("InferShot Tray") { WindowStyle = 0, Width = 0, Height = 0 });
+        window = new HwndSource(new HwndSourceParameters(WindowName) { WindowStyle = 0, Width = 0, Height = 0 });
         taskbarCreated = RegisterWindowMessage("TaskbarCreated");
+        settingsRequested = RegisterWindowMessage(SettingsMessage);
         window.AddHook(Receive);
         data = new NotificationData
         {
@@ -43,9 +47,22 @@ internal sealed class TrayIcon : IDisposable
         return true;
     }
 
+    public static void RequestSettings()
+    {
+        var hwnd = FindWindow(null, WindowName);
+        var message = RegisterWindowMessage(SettingsMessage);
+        if (hwnd != 0 && message != 0) PostMessage(hwnd, message, 0, 0);
+    }
+
     private nint Receive(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
     {
         if (message == taskbarCreated) Add();
+        if (settingsRequested != 0 && message == settingsRequested)
+        {
+            handled = true;
+            window.Dispatcher.BeginInvoke(settings);
+            return 0;
+        }
         if (message == 0x0010)
         {
             handled = true;
@@ -148,6 +165,7 @@ internal sealed class TrayIcon : IDisposable
     [DllImport("user32.dll")] private static extern uint TrackPopupMenuEx(nint menu, uint flags, int x, int y, nint window, nint options);
     [DllImport("user32.dll")] private static extern bool DestroyMenu(nint menu);
     [DllImport("user32.dll", EntryPoint = "PostMessageW")] private static extern bool PostMessage(nint window, uint message, nint wParam, nint lParam);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern nint FindWindow(string? className, string windowName);
 
     public void Dispose()
     {

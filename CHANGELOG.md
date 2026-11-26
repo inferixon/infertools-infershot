@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0
+
+- Rewritten in C# with WPF.
+- Added Settings.
+- Added a Windows installer.
+
 ## 1.5
 
 - Added Screenshot manager
