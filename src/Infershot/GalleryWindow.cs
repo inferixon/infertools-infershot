@@ -250,8 +250,8 @@ internal sealed class GalleryWindow : Window
             VerticalAlignment = VerticalAlignment.Top, Background = Shell, Margin = new Thickness(0, 2, 2, 0),
             Opacity = 0, IsHitTestVisible = false
         };
-        hover.Children.Add(new GalleryButton("copy", $"Copy {item.File.Name}", () => CopyImage(item), 22));
-        hover.Children.Add(new GalleryButton("close", $"Delete {item.File.Name}", () => DeleteOne(item), 22));
+        hover.Children.Add(new GalleryButton("copy", $"Copy {item.File.Name}", () => CopyImage(item)));
+        hover.Children.Add(new GalleryButton("trash", $"Delete {item.File.Name}", () => DeleteOne(item)));
         tile.Children.Add(hover);
         void Reveal()
         {
