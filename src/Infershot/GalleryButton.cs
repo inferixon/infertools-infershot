@@ -92,7 +92,7 @@ internal sealed class GalleryButton : Button
         return effect;
     }
 
-    internal static ControlTemplate ButtonSkin()
+    internal static ControlTemplate ButtonSkin(bool showFocusBorder = true)
     {
         var border = new FrameworkElementFactory(typeof(Border), "Chrome");
         border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(BackgroundProperty));
@@ -103,6 +103,8 @@ internal sealed class GalleryButton : Button
         content.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
         border.AppendChild(content);
         var template = new ControlTemplate(typeof(Button)) { VisualTree = border };
+        if (!showFocusBorder) return template;
+
         var focus = new Trigger { Property = IsKeyboardFocusedProperty, Value = true };
         focus.Setters.Add(new Setter(Border.BorderThicknessProperty, new Thickness(1), "Chrome"));
         focus.Setters.Add(new Setter(Border.BorderBrushProperty, Brushes.White, "Chrome"));

@@ -17,7 +17,8 @@ internal sealed class GalleryWindow : Window
     private static readonly Brush Edge = GalleryButton.Brush("#505967");
     private static readonly Brush SelectedEdge = GalleryButton.Brush("#9cbad4");
     private static readonly Brush Muted = GalleryButton.Brush("#9ca8b8");
-    private static readonly ControlTemplate TileSkin = GalleryButton.ButtonSkin();
+    // The tile border indicates selection. WPF's focus visual handles keyboard navigation.
+    private static readonly ControlTemplate TileSkin = GalleryButton.ButtonSkin(showFocusBorder: false);
 
     private readonly CaptureSettings settings;
     private readonly string configPath;

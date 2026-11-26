@@ -143,6 +143,14 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
     copied_one = clipboard((160, 90))
     assert copied_one.getpixel((10, 10)) == first_color, name
     drag(tile(0))
+    if name == "wpf":
+        stats("1 selected / 3 captures")
+        edge = lambda: (tile(0)[0], rect()[1] + 30)
+        wait_for(lambda: rgb_near(edge(), (156, 186, 212)), "selected tile shows the blue border after a click")
+        drag(tile(0))
+        stats("0 selected / 3 captures")
+        wait_for(lambda: rgb_near(edge(), (80, 89, 103)), "deselected tile shows its normal border while focused")
+        drag(tile(0))
     drag(tile(1))
     stats("2 selected / 3 captures")
 
