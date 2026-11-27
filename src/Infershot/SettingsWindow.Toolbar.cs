@@ -15,21 +15,18 @@ internal partial class SettingsWindow
     private readonly List<ToolbarTool> toolOrder = [];
     private readonly HashSet<string> enabledTools = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> managedTools = new(StringComparer.OrdinalIgnoreCase);
-    private readonly WrapPanel toolIcons = new();
+    private readonly StackPanel toolIcons = new() { Orientation = Orientation.Horizontal };
+    private Button addTool = null!;
 
     private void BuildToolbarEditor(Panel page, ToolbarOptions toolbar)
     {
         toolOrder.AddRange(toolbar.Ordered);
         managedTools.UnionWith(toolOrder.Select(entry => entry.Id));
         enabledTools.UnionWith(toolbar.Enabled.Where(managedTools.Contains));
-        var row = new DockPanel();
-        var plus = AnnotationToolbar.CreateButton("Add custom stamp", AnnotationToolbar.AddToolIcon(), AddStamp);
-        plus.VerticalAlignment = VerticalAlignment.Top;
-        AutomationProperties.SetAutomationId(plus, "AddCustomStamp");
-        DockPanel.SetDock(plus, Dock.Right);
-        row.Children.Add(plus);
-        row.Children.Add(toolIcons);
-        page.Children.Add(row);
+        addTool = AnnotationToolbar.CreateButton("Add custom stamp", AnnotationToolbar.AddToolIcon(), AddStamp);
+        addTool.Margin = new Thickness(0, 0, 0, 8);
+        AutomationProperties.SetAutomationId(addTool, "AddCustomStamp");
+        page.Children.Add(ScrollableRow(toolIcons));
         RenderToolbarEditor();
     }
 
@@ -92,6 +89,8 @@ internal partial class SettingsWindow
             toolIcons.Children.Add(button);
             if (entry.Id == focusId) button.Focus();
         }
+        toolIcons.Children.Add(addTool);
+        FitSelectedPage();
     }
 
     private void SetToolAppearance(Button button, string id)

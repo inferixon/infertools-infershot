@@ -23,7 +23,10 @@ internal partial class SettingsWindow : Window
     private readonly Slider fontSize;
     private readonly TextBlock preview;
     private readonly List<Color> palette;
-    private readonly WrapPanel swatches;
+    private readonly StackPanel toolbarPage;
+    private readonly StackPanel swatches = new() { Orientation = Orientation.Horizontal };
+    private readonly GalleryButton addColor;
+    private readonly double regularWidth;
     private readonly GalleryButton applyButton;
     private readonly GalleryButton closeButton;
 
@@ -34,6 +37,7 @@ internal partial class SettingsWindow : Window
         this.path = path;
         this.applied = applied;
         InitializeComponent();
+        regularWidth = SettingsFrame.Width;
         MaxHeight = Math.Max(MinHeight, SystemParameters.WorkArea.Height - 30);
         if (SystemParameters.HighContrast)
         {
@@ -89,25 +93,73 @@ internal partial class SettingsWindow : Window
         font.AddHandler(TextBox.TextChangedEvent, new TextChangedEventHandler((_, _) => RefreshPreview()));
         fontSize.ValueChanged += (_, _) => RefreshPreview();
 
-        var icons = Page("Toolbar icons");
-        BuildToolbarEditor(icons, settings.Toolbar);
+        toolbarPage = Page("Toolbar icons");
+        BuildToolbarEditor(toolbarPage, settings.Toolbar);
         palette = settings.Markup.Colors.Select(brush => brush.Color).ToList();
-        var paletteRow = new DockPanel { Margin = new Thickness(0, 14, 0, 0) };
-        var picker = new GalleryButton("add-color", "Add color", AddColor, 32);
-        DockPanel.SetDock(picker, Dock.Right);
-        paletteRow.Children.Add(picker);
-        swatches = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
-        paletteRow.Children.Add(swatches);
-        icons.Children.Add(paletteRow);
+        addColor = new GalleryButton("add-color", "Add color", AddColor, 32);
+        toolbarPage.Children.Add(new Border { Margin = new Thickness(0, 14, 0, 0), Child = ScrollableRow(swatches) });
         RefreshSwatches();
         Pages.SelectedIndex = 0;
 
         PreviewKeyDown += OnSettingsKeyDown;
         PreviewMouseDown += OnSettingsMouseDown;
         Deactivated += (_, _) => StopRecording();
-        Pages.SelectionChanged += (_, e) => { if (e.Source == Pages) StopRecording(); };
+        Pages.SelectionChanged += (_, e) =>
+        {
+            if (e.Source != Pages) return;
+            StopRecording();
+            FitSelectedPage();
+        };
+        Loaded += (_, _) => FitSelectedPage();
+        DpiChanged += (_, _) => Dispatcher.BeginInvoke(FitSelectedPage);
         Closing += (_, e) => e.Cancel = Busy;
     }
+
+    private static ScrollViewer ScrollableRow(StackPanel row)
+    {
+        var scroll = new ScrollViewer
+        {
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            PanningMode = PanningMode.HorizontalOnly,
+            Content = row
+        };
+        scroll.PreviewMouseWheel += (_, e) =>
+        {
+            if (scroll.ScrollableWidth <= 0) return;
+            scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset - e.Delta);
+            e.Handled = true;
+        };
+        return scroll;
+    }
+
+    private void FitSelectedPage()
+    {
+        if (!IsLoaded) return;
+        var width = regularWidth;
+        if (Pages.SelectedItem is TabItem { Content: ScrollViewer { Content: var page } } && page == toolbarPage)
+        {
+            // Include the borders and the horizontal margins of the window and tab page.
+            width = Math.Max(width, Math.Max(IconRowWidth(toolIcons), IconRowWidth(swatches)) + 38);
+        }
+
+        var handle = new WindowInteropHelper(this).Handle;
+        var area = Forms.Screen.FromHandle(handle).WorkingArea;
+        var scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        MaxWidth = Math.Max(MinWidth, area.Width / scale);
+        SettingsFrame.Width = Math.Min(width, MaxWidth);
+        SizeToContent = SizeToContent.WidthAndHeight;
+        if (Native.GetWindowRect(handle, out var bounds))
+        {
+            var pixels = (int)Math.Ceiling(SettingsFrame.Width * scale);
+            var rightmost = Math.Max(area.Left, area.Right - pixels);
+            var left = Math.Clamp(bounds.Left, area.Left, rightmost);
+            if (left != bounds.Left) Native.SetWindowPos(handle, 0, left, bounds.Top, 0, 0, 0x0015);
+        }
+    }
+
+    private static double IconRowWidth(StackPanel row) =>
+        row.Children.Cast<FrameworkElement>().Sum(button => button.Width + button.Margin.Left + button.Margin.Right);
 
     private StackPanel Page(string title)
     {
@@ -206,6 +258,8 @@ internal partial class SettingsWindow : Window
             tile.PreviewKeyDown += (_, e) => { if (e.Key == Key.Delete) { e.Handled = true; Remove(); } };
             swatches.Children.Add(tile);
         }
+        swatches.Children.Add(addColor);
+        FitSelectedPage();
         RefreshPreview();
     }
 

@@ -216,9 +216,42 @@ function Apply-Changes($Expected) {
 
 switch ($Action) {
     'StampOnly' {
+        [void](By-Id 'ScreenshotFolder')
         Page 'Toolbar icons'
+        $plusBefore = (By-Id 'AddCustomStamp').Current.BoundingRectangle
+        $lastBefore = (By-Id 'Tool_erase').Current.BoundingRectangle
+        if ($plusBefore.Left -lt $lastBefore.Right -or $plusBefore.Top -ne $lastBefore.Top) {
+            throw 'Add stamp must immediately follow the toolbar icons on the same row.'
+        }
+        $color = (Named $window 'Palette color #22C55E').Current.BoundingRectangle
+        $picker = (Named $window 'Add color').Current.BoundingRectangle
+        if ($picker.Left -lt $color.Right -or $picker.Left - $color.Right -gt 14) {
+            throw 'Add color must sit next to the final swatch.'
+        }
+        $toolbarWidth = $window.Current.BoundingRectangle.Width
         Import-PngStamp
+        $plusAfter = (By-Id 'AddCustomStamp').Current.BoundingRectangle
+        $lastAfter = (By-Id 'Tool_erase').Current.BoundingRectangle
+        if ($plusAfter.Left -lt $lastAfter.Right -or $plusAfter.Top -ne $lastAfter.Top -or
+            $window.Current.BoundingRectangle.Width -le $toolbarWidth) {
+            throw "Adding a stamp must extend the toolbar row and grow Settings ($toolbarWidth -> $($window.Current.BoundingRectangle.Width), add $plusAfter, last icon $lastAfter)."
+        }
+        $wide = $window.Current.BoundingRectangle.Width
         Apply-Changes 'Applied'
+        $regularWidth = $null
+        foreach ($name in 'Capture', 'Hotkeys', 'Appearance') {
+            Page $name
+            $width = Wait-Element {
+                $current = $window.Current.BoundingRectangle.Width
+                if ($current -lt $wide -and ($null -eq $regularWidth -or [Math]::Abs($current - $regularWidth) -le 1)) { $current }
+            } "$name at the compact Settings width"
+            $regularWidth = $width
+            foreach ($tabName in 'Capture', 'Hotkeys', 'Appearance', 'Toolbar icons') {
+                if ((Named $window $tabName ([System.Windows.Automation.ControlType]::TabItem)).Current.IsOffscreen) {
+                    throw "$tabName is hidden on the $name page."
+                }
+            }
+        }
     }
     'Edit' {
         Page 'Capture'
