@@ -65,6 +65,7 @@ internal partial class SettingsWindow : Window
         ApplySlot.Child = applyButton;
         closeButton = new GalleryButton("close", "Close", Close, 28);
         CloseSlot.Child = closeButton;
+        HeaderDragArea.Child = WindowBrand.Header("Settings", (Brush)FindResource("Ink"));
         HeaderDragArea.MouseLeftButtonDown += (_, e) =>
         {
             if (Busy) return;

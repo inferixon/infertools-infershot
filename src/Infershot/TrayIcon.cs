@@ -116,8 +116,7 @@ internal sealed class TrayIcon : IDisposable
 
     private static Drawing.Icon CreateIcon()
     {
-        using var stream = typeof(TrayIcon).Assembly.GetManifestResourceStream("Infershot.AppIcon")
-            ?? throw new InvalidOperationException("The InferShot icon is missing.");
+        using var stream = WindowBrand.OpenIcon();
         var size = System.Windows.Forms.SystemInformation.SmallIconSize;
         return new Drawing.Icon(stream, size.Width, size.Height);
     }

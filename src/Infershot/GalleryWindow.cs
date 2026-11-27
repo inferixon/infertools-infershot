@@ -75,6 +75,9 @@ internal sealed class GalleryWindow : Window
             HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 2, 0)
         };
         var header = new Grid { Height = 26, Background = Brushes.Transparent };
+        var heading = WindowBrand.Header("Screenshot Manager", GalleryButton.Brush("#eef2f7"));
+        heading.Margin = new Thickness(8, 0, 30, 0);
+        header.Children.Add(heading);
         header.Children.Add(close);
         Vector? dragOffset = null;
         header.MouseLeftButtonDown += (_, e) =>
