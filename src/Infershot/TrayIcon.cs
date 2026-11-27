@@ -116,28 +116,11 @@ internal sealed class TrayIcon : IDisposable
 
     private static Drawing.Icon CreateIcon()
     {
-        using var bitmap = new Drawing.Bitmap(32, 32);
-        using var graphics = Drawing.Graphics.FromImage(bitmap);
-        using var ink = new Drawing.Pen(Drawing.Color.FromArgb(156, 186, 212), 2.5f)
-        {
-            StartCap = Drawing.Drawing2D.LineCap.Round, EndCap = Drawing.Drawing2D.LineCap.Round
-        };
-        graphics.SmoothingMode = Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        foreach (var (x, y, dx, dy) in new[] { (5, 5, 1, 1), (27, 5, -1, 1), (27, 27, -1, -1), (5, 27, 1, -1) })
-            graphics.DrawLines(ink, [new Drawing.Point(x + dx * 6, y), new(x, y), new(x, y + dy * 6)]);
-        graphics.DrawLine(ink, 11, 20, 21, 11);
-        var handle = bitmap.GetHicon();
-        try
-        {
-            using var borrowed = Drawing.Icon.FromHandle(handle);
-            return (Drawing.Icon)borrowed.Clone();
-        }
-        finally { DestroyIcon(handle); }
+        using var stream = typeof(TrayIcon).Assembly.GetManifestResourceStream("Infershot.AppIcon")
+            ?? throw new InvalidOperationException("The InferShot icon is missing.");
+        var size = System.Windows.Forms.SystemInformation.SmallIconSize;
+        return new Drawing.Icon(stream, size.Width, size.Height);
     }
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool DestroyIcon(nint icon);
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct NotificationData

@@ -1,4 +1,4 @@
-# Infershot
+# ![InferShot](assets/infershot-logo.png)
 
 Infershot is a lightweight Windows screenshot tool for fast capture and visual QA.
 It runs in the background, saves numbered screenshots, copies them to the clipboard,
