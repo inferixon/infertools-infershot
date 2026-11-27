@@ -45,10 +45,9 @@ internal partial class SettingsWindow
             field.Children.Add(gear);
             field.Children.Add(display);
             var row = AddRow(page, label, field);
-            void Reveal() => gear.Opacity = row.IsMouseOver || gear.IsKeyboardFocused ? 1 : 0;
+            void Reveal() => gear.Opacity = row.IsMouseOver ? 1 : 0;
             row.MouseEnter += (_, _) => Reveal();
             row.MouseLeave += (_, _) => Reveal();
-            gear.IsKeyboardFocusedChanged += (_, _) => Reveal();
         }
     }
 

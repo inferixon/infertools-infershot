@@ -13,6 +13,7 @@ namespace Infershot;
 
 internal partial class SettingsWindow : Window
 {
+    private const double LabelWidth = 110;
     private readonly string path;
     private readonly Action<CaptureSettings> applied;
     private readonly TextBox folder;
@@ -26,7 +27,6 @@ internal partial class SettingsWindow : Window
     private readonly StackPanel toolbarPage;
     private readonly StackPanel swatches = new() { Orientation = Orientation.Horizontal };
     private readonly GalleryButton addColor;
-    private readonly double regularWidth;
     private readonly GalleryButton applyButton;
     private readonly GalleryButton closeButton;
 
@@ -37,7 +37,6 @@ internal partial class SettingsWindow : Window
         this.path = path;
         this.applied = applied;
         InitializeComponent();
-        regularWidth = SettingsFrame.Width;
         MaxHeight = Math.Max(MinHeight, SystemParameters.WorkArea.Height - 30);
         if (SystemParameters.HighContrast)
         {
@@ -88,7 +87,11 @@ internal partial class SettingsWindow : Window
         AddRow(look, "Annotation font", font);
         fontSize = new Slider { Minimum = 8, Maximum = 96, Value = settings.FontPoints };
         AddRow(look, "Font size (pt)", SliderField(fontSize, "FontSize", "Font size in points"));
-        preview = new TextBlock { Text = "InferShot · Знімок", Margin = new Thickness(174, 12, 0, 4), TextWrapping = TextWrapping.Wrap };
+        preview = new TextBlock
+        {
+            Text = "InferShot · Знімок", Margin = new Thickness(0, 12, 0, 4),
+            TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap
+        };
         look.Children.Add(preview);
         font.AddHandler(TextBox.TextChangedEvent, new TextChangedEventHandler((_, _) => RefreshPreview()));
         fontSize.ValueChanged += (_, _) => RefreshPreview();
@@ -136,17 +139,23 @@ internal partial class SettingsWindow : Window
     private void FitSelectedPage()
     {
         if (!IsLoaded) return;
-        var width = regularWidth;
+        var handle = new WindowInteropHelper(this).Handle;
+        var area = Forms.Screen.FromHandle(handle).WorkingArea;
+        var scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var unconstrained = new Size(double.PositiveInfinity, double.PositiveInfinity);
+        var width = 30.0; // SettingsFrame border and outer grid margins.
+        foreach (TabItem tab in Pages.Items)
+        {
+            tab.Measure(unconstrained);
+            width += Math.Ceiling(tab.DesiredSize.Width * scale) / scale;
+        }
         if (Pages.SelectedItem is TabItem { Content: ScrollViewer { Content: var page } } && page == toolbarPage)
         {
             // Include the borders and the horizontal margins of the window and tab page.
             width = Math.Max(width, Math.Max(IconRowWidth(toolIcons), IconRowWidth(swatches)) + 38);
         }
 
-        var handle = new WindowInteropHelper(this).Handle;
-        var area = Forms.Screen.FromHandle(handle).WorkingArea;
-        var scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
-        MaxWidth = Math.Max(MinWidth, area.Width / scale);
+        MaxWidth = area.Width / scale;
         SettingsFrame.Width = Math.Min(width, MaxWidth);
         SizeToContent = SizeToContent.WidthAndHeight;
         if (Native.GetWindowRect(handle, out var bounds))
@@ -189,7 +198,7 @@ internal partial class SettingsWindow : Window
     private static Grid AddRow(Panel page, string label, FrameworkElement field)
     {
         var row = new Grid { Margin = new Thickness(0, 0, 0, 7), Background = Brushes.Transparent };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(174) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(LabelWidth) });
         row.ColumnDefinitions.Add(new ColumnDefinition());
         row.Children.Add(new TextBlock
         {
