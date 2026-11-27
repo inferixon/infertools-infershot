@@ -80,7 +80,7 @@ def exercise(executable, work, fixture):
     old = first / "Old captures"
     base = {
         "save_path": str(old), "format": "png", "copy_to_clipboard": True,
-        "preserve": ["kept"], "colors": ["#24e088", "#ee5588", "#123456"], "gallery": {"show_sheets": False, "limit": 9},
+        "preserve": ["kept"], "colors": ["#ee5588", "#24e088", "#123456"], "gallery": {"show_sheets": False, "limit": 9},
         "text": {"font_family": "Palatino Linotype", "unrelated": 7},
         "hotkeys": {"fullscreen": "Ctrl+PrintScreen"},
         "toolbar": {"tools": ["freehand", "line", "arrow", "double_arrow", "rectangle",

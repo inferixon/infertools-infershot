@@ -15,6 +15,7 @@ namespace Infershot;
 internal partial class SettingsWindow : Window
 {
     private const double LabelWidth = 110;
+    private const string ColorDragFormat = "InferShot.PaletteColor";
     private const string AppliedText = "Applied";
     private readonly string path;
     private readonly Action<CaptureSettings> applied;
@@ -265,7 +266,7 @@ internal partial class SettingsWindow : Window
         RefreshSwatches();
     }
 
-    private void RefreshSwatches()
+    private void RefreshSwatches(int focusIndex = -1)
     {
         swatches.Children.Clear();
         for (var i = 0; i < palette.Count; i++)
@@ -279,6 +280,7 @@ internal partial class SettingsWindow : Window
                 Template = GalleryButton.ButtonSkin(), Margin = new Thickness(0, 4, 8, 4)
             };
             AutomationProperties.SetName(tile, $"Palette color #{color.ToString()[3..]}");
+            EnableReorder(tile, ColorDragFormat, index, MoveColor);
             void Remove()
             {
                 palette.RemoveAt(index);
@@ -287,11 +289,21 @@ internal partial class SettingsWindow : Window
             tile.PreviewMouseRightButtonUp += (_, e) => { e.Handled = true; Remove(); };
             tile.PreviewKeyDown += (_, e) => { if (e.Key == Key.Delete) { e.Handled = true; Remove(); } };
             swatches.Children.Add(tile);
+            if (index == focusIndex) tile.Focus();
         }
         swatches.Children.Add(addColor);
         FitSelectedPage();
         RefreshPreview();
         DraftChanged();
+    }
+
+    private void MoveColor(int source, int destination, bool restoreFocus)
+    {
+        if ((uint)source >= palette.Count || (uint)destination >= palette.Count || source == destination) return;
+        var color = palette[source];
+        palette.RemoveAt(source);
+        palette.Insert(destination, color);
+        RefreshSwatches(restoreFocus ? destination : -1);
     }
 
     private void RefreshPreview()

@@ -24,7 +24,7 @@ internal sealed class AnnotationToolbar : Canvas
         new(Tool.Rectangle, "rectangle", "Rectangle"), new(Tool.Cross, "cross", "Cross"),
         new(Tool.Question, "question", "Question mark"), new(Tool.Repair, "repair", "Repair stamp"),
         new(Tool.Text, "text", "Text annotation"), new(Tool.Undo, "undo", "Undo"),
-        new(Tool.Redo, "redo", "Redo"), new(Tool.Erase, "erase", "Erase annotations")
+        new(Tool.Redo, "redo", "Redo"), new(Tool.Erase, "erase", "Clear annotations")
     ];
 
     private sealed record Entry(Border Slot, Button Button, Image Icon, Func<bool>? Selected, Func<bool>? Enabled);
@@ -222,9 +222,8 @@ internal sealed class AnnotationToolbar : Canvas
                 AnnotationInk.Stamp(drawing, tool, center, tool == Tool.Cross ? 16 : 28, pen);
                 break;
             case Tool.Erase:
-                var eraser = AnnotationInk.Stroke(IconInk, 2);
-                AnnotationInk.Path(drawing, null, eraser, [new(9, 22), new(17, 8), new(26, 15), new(18, 28)], closed: true);
-                drawing.DrawLine(eraser, new(10, 22), new(21, 24));
+                drawing.DrawGeometry(null, AnnotationInk.Stroke(IconInk, 2),
+                    Geometry.Parse("M7,10 H25 M7,17 H16 M7,24 H14 M20,18 L27,25 M27,18 L20,25"));
                 break;
             case Tool.Text:
             case Tool.Question:

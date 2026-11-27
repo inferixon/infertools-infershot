@@ -180,6 +180,13 @@ function Hover-Control($Element) {
     [void][SettingsMouse]::SetPhysicalCursorPos([int]($rect.X + $rect.Width / 2), [int]($rect.Y + $rect.Height / 2))
     Start-Sleep -Milliseconds 110
 }
+function Move-Control($Source, $Destination) {
+    Hover-Control $Source
+    [SettingsMouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+    try { Hover-Control $Destination } finally {
+        [SettingsMouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+    }
+}
 function Find-Dialog($Name) {
     Wait-Element {
         $byProcess = Condition ([System.Windows.Automation.AutomationElement]::ProcessIdProperty) $AppId
@@ -280,10 +287,8 @@ switch ($Action) {
         [SettingsMouse]::mouse_event(8, 0, 0, 0, [UIntPtr]::Zero)
         Start-Sleep -Milliseconds 45
         [SettingsMouse]::mouse_event(16, 0, 0, 0, [UIntPtr]::Zero)
-        Hover-Control (By-Id 'Tool_arrow')
-        [SettingsMouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
-        Hover-Control (By-Id 'Tool_line')
-        [SettingsMouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        Move-Control (Named $window 'Palette color #24E088') (Named $window 'Palette color #EE5588')
+        Move-Control (By-Id 'Tool_arrow') (By-Id 'Tool_line')
         $dialog = Open-StampDialog
         $field = Named $dialog 'Stamp symbol'
         $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue([string][char]0x25C6)
@@ -317,6 +322,9 @@ switch ($Action) {
         if (-not (Named $window ('Stamp ' + [char]0x25C6))) { throw 'Missing custom stamp after restart' }
         if (-not (Named $window 'Stamp fixture badge')) { throw 'Missing PNG stamp after restart' }
         if (Named $window 'Palette color #123456') { throw 'Removed palette square returned' }
+        if ((Named $window 'Palette color #24E088').Current.BoundingRectangle.X -ge
+            (Named $window 'Palette color #EE5588').Current.BoundingRectangle.X) { throw 'Palette order after restart' }
+        if ((By-Id 'Tool_erase').Current.Name -ne 'Clear annotations') { throw 'Missing Clear annotations action' }
     }
     'HighQuality' {
         Page 'Capture'
