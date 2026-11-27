@@ -139,18 +139,13 @@ internal sealed class GalleryWindow : Window
         {
             ready = true;
             ApplyPixelScale();
-            RefreshItems();
             Center();
             if (!Activate()) Native.FocusWindow(new WindowInteropHelper(this).Handle);
             trace($"gallery shown {scan.Items.Count}");
         };
         SizeChanged += (_, _) => { if (ready) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, Center); };
         ContentRendered += (_, _) => Center();
-        DpiChanged += (_, _) => Dispatcher.BeginInvoke(() =>
-        {
-            ApplyPixelScale();
-            RefreshItems();
-        });
+        DpiChanged += (_, _) => Dispatcher.BeginInvoke(ApplyPixelScale);
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key != Key.Escape || Busy) return;
