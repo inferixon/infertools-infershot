@@ -237,8 +237,8 @@
                     </ControlTemplate>
                 </TabControl.Template>
             </TabControl>
-            <DockPanel Grid.Row="2" Margin="0,8,0,0" LastChildFill="True">
-                <Border x:Name="ApplySlot" DockPanel.Dock="Right"/>
+            <DockPanel x:Name="SettingsFooter" Grid.Row="2" Margin="0,8,0,0" LastChildFill="True">
+                <Border x:Name="ApplySlot" DockPanel.Dock="Right" Opacity="0"/>
                 <TextBlock x:Name="StatusText" TextWrapping="Wrap" VerticalAlignment="Center"
                            AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="Status"/>
             </DockPanel>

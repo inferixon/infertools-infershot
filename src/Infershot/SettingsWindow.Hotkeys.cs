@@ -63,6 +63,7 @@ internal partial class SettingsWindow
         if (recording is null) return;
         recording.Value = value;
         StopRecording();
+        DraftChanged();
     }
 
     public void RecordPrintScreen(ModifierKeys modifiers)

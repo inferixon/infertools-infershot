@@ -40,6 +40,7 @@ internal partial class SettingsWindow
             {
                 if (!enabledTools.Add(entry.Id)) enabledTools.Remove(entry.Id);
                 SetToolAppearance(button, entry.Id);
+                DraftChanged();
             });
             button.Margin = new Thickness(0, 0, 8, 8);
             button.AllowDrop = true;
@@ -91,6 +92,7 @@ internal partial class SettingsWindow
         }
         toolIcons.Children.Add(addTool);
         FitSelectedPage();
+        DraftChanged();
     }
 
     private void SetToolAppearance(Button button, string id)

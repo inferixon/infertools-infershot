@@ -31,6 +31,16 @@ internal partial class SettingsWindow : Window
     private readonly GalleryButton addColor;
     private readonly GalleryButton applyButton;
     private readonly GalleryButton closeButton;
+    private SettingsDraft? savedDraft;
+
+    private sealed record SettingsDraft(
+        (string Folder, string Format, int Quality, string Font, int Points) Fields,
+        Color[] Colors, KeyValuePair<string, string>[] Bindings, ToolbarTool[] Tools, HashSet<string> Enabled)
+    {
+        public bool Matches(SettingsDraft other) => Fields == other.Fields &&
+            Colors.SequenceEqual(other.Colors) && Bindings.SequenceEqual(other.Bindings) &&
+            Tools.SequenceEqual(other.Tools) && Enabled.SetEquals(other.Enabled);
+    }
 
     public bool Busy { get; private set; }
 
@@ -49,7 +59,7 @@ internal partial class SettingsWindow : Window
             Resources["Muted"] = SystemColors.WindowTextBrush;
             Resources["Accent"] = SystemColors.HighlightBrush;
         }
-        applyButton = new GalleryButton("apply", "Apply", Apply, 32);
+        applyButton = new GalleryButton("apply", "Apply", Apply, 32) { IsEnabled = false };
         AutomationProperties.SetAutomationId(applyButton, "ApplyButton");
         ApplySlot.Child = applyButton;
         closeButton = new GalleryButton("close", "Close", Close, 28);
@@ -105,6 +115,14 @@ internal partial class SettingsWindow : Window
         toolbarPage.Children.Add(new Border { Margin = new Thickness(0, 14, 0, 0), Child = ScrollableRow(swatches) });
         RefreshSwatches();
         Pages.SelectedIndex = 0;
+        savedDraft = ReadDraft();
+        folder.TextChanged += (_, _) => DraftChanged();
+        png.Checked += (_, _) => DraftChanged();
+        jpeg.Checked += (_, _) => DraftChanged();
+        quality.ValueChanged += (_, _) => DraftChanged();
+        font.AddHandler(TextBox.TextChangedEvent, new TextChangedEventHandler((_, _) => DraftChanged()));
+        font.SelectionChanged += (_, _) => DraftChanged();
+        fontSize.ValueChanged += (_, _) => DraftChanged();
 
         PreviewKeyDown += OnSettingsKeyDown;
         PreviewMouseDown += OnSettingsMouseDown;
@@ -113,7 +131,7 @@ internal partial class SettingsWindow : Window
         {
             if (e.Source != Pages) return;
             StopRecording();
-            if (StatusText.Text == AppliedText) ClearStatus();
+            if (StatusText.Text == AppliedText) FinishApplied();
             FitSelectedPage();
         };
         Loaded += (_, _) => FitSelectedPage();
@@ -273,6 +291,7 @@ internal partial class SettingsWindow : Window
         swatches.Children.Add(addColor);
         FitSelectedPage();
         RefreshPreview();
+        DraftChanged();
     }
 
     private void RefreshPreview()
@@ -298,27 +317,46 @@ internal partial class SettingsWindow : Window
         yield return ("arrow_finish", "Finish arrow", s.Markup.ArrowFinish.ToString());
     }
 
+    private SettingsDraft ReadDraft() => new(
+        (folder.Text.Trim(), jpeg.IsChecked == true ? "jpg" : "png", (int)quality.Value, font.Text.Trim(), (int)fontSize.Value),
+        palette.ToArray(), shortcuts.Select(entry => KeyValuePair.Create(entry.Key, entry.Value.Value)).ToArray(),
+        toolOrder.ToArray(), enabledTools.ToHashSet(StringComparer.OrdinalIgnoreCase));
+
+    private void DraftChanged()
+    {
+        if (savedDraft is null || Busy) return;
+        var dirty = !savedDraft.Matches(ReadDraft());
+        if (StatusText.Text == AppliedText)
+        {
+            if (!dirty) return;
+            ClearStatus();
+        }
+        applyButton.IsEnabled = dirty;
+        var target = dirty ? 1d : 0d;
+        if (Equals(ApplySlot.GetAnimationBaseValue(OpacityProperty), target)) return;
+        var from = ApplySlot.Opacity;
+        ApplySlot.Opacity = target;
+        ApplySlot.BeginAnimation(OpacityProperty, SystemParameters.ClientAreaAnimation
+            ? new DoubleAnimation(from, target, TimeSpan.FromMilliseconds(180)) { FillBehavior = FillBehavior.Stop }
+            : null);
+    }
+
     private async void Apply()
     {
-        if (Busy) return;
+        if (Busy || !applyButton.IsEnabled) return;
+        var draft = ReadDraft();
         Busy = true;
         Pages.IsEnabled = applyButton.IsEnabled = closeButton.IsEnabled = false;
         ClearStatus();
         try
         {
-            var output = Environment.ExpandEnvironmentVariables(folder.Text.Trim());
+            var (pathText, format, compression, fontName, points) = draft.Fields;
+            var output = Environment.ExpandEnvironmentVariables(pathText);
             if (!Path.IsPathFullyQualified(output)) throw new FormatException("Choose an absolute screenshot folder.");
             output = Path.GetFullPath(output);
             if (File.Exists(output)) throw new FormatException("The screenshot path points to a file.");
-            var format = jpeg.IsChecked == true ? "jpg" : "png";
-            var compression = (int)quality.Value;
-            var fontName = font.Text.Trim();
             if (fontName.Length == 0) throw new FormatException("Choose an annotation font.");
-            var points = (int)fontSize.Value;
-            var colors = palette.Select(value => "#" + value.ToString()[3..]).ToArray();
-            var bindings = shortcuts.ToDictionary(entry => entry.Key, entry => entry.Value.Value);
-            var layout = toolOrder.ToArray();
-            var enabled = enabledTools.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var colors = draft.Colors.Select(value => "#" + value.ToString()[3..]).ToArray();
             var current = await Task.Run(() => CaptureSettings.Update(path, root =>
             {
                 root["save_path"] = output;
@@ -329,10 +367,11 @@ internal partial class SettingsWindow : Window
                 text["font_family"] = fontName;
                 text["font_size"] = points;
                 var keys = CaptureSettings.Section(root, "hotkeys");
-                foreach (var (key, binding) in bindings) keys[key] = binding;
+                foreach (var (key, binding) in draft.Bindings) keys[key] = binding;
 
-                SaveToolbar(root, layout, enabled);
+                SaveToolbar(root, draft.Tools, draft.Enabled);
             }, ValidateBindings));
+            savedDraft = draft;
             applied(current);
             ShowApplied();
         }
@@ -345,7 +384,8 @@ internal partial class SettingsWindow : Window
         finally
         {
             Busy = false;
-            Pages.IsEnabled = applyButton.IsEnabled = closeButton.IsEnabled = true;
+            Pages.IsEnabled = closeButton.IsEnabled = true;
+            DraftChanged();
         }
     }
 
@@ -357,14 +397,21 @@ internal partial class SettingsWindow : Window
         {
             BeginTime = TimeSpan.FromSeconds(2)
         };
-        fade.Completed += (_, _) => ClearStatus();
-        StatusText.BeginAnimation(OpacityProperty, fade);
+        fade.Completed += (_, _) => FinishApplied();
+        SettingsFooter.BeginAnimation(OpacityProperty, fade);
+    }
+
+    private void FinishApplied()
+    {
+        ApplySlot.BeginAnimation(OpacityProperty, null);
+        ApplySlot.Opacity = 0;
+        ClearStatus();
     }
 
     private void ClearStatus()
     {
         StatusText.Text = "";
-        StatusText.BeginAnimation(OpacityProperty, null);
+        SettingsFooter.BeginAnimation(OpacityProperty, null);
     }
 
     private static void ValidateBindings(CaptureSettings settings)
