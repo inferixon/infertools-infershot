@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
@@ -14,6 +15,7 @@ namespace Infershot;
 internal partial class SettingsWindow : Window
 {
     private const double LabelWidth = 110;
+    private const string AppliedText = "Applied";
     private readonly string path;
     private readonly Action<CaptureSettings> applied;
     private readonly TextBox folder;
@@ -111,6 +113,7 @@ internal partial class SettingsWindow : Window
         {
             if (e.Source != Pages) return;
             StopRecording();
+            if (StatusText.Text == AppliedText) ClearStatus();
             FitSelectedPage();
         };
         Loaded += (_, _) => FitSelectedPage();
@@ -300,7 +303,7 @@ internal partial class SettingsWindow : Window
         if (Busy) return;
         Busy = true;
         Pages.IsEnabled = applyButton.IsEnabled = closeButton.IsEnabled = false;
-        StatusText.Text = "";
+        ClearStatus();
         try
         {
             var output = Environment.ExpandEnvironmentVariables(folder.Text.Trim());
@@ -331,8 +334,7 @@ internal partial class SettingsWindow : Window
                 SaveToolbar(root, layout, enabled);
             }, ValidateBindings));
             applied(current);
-            StatusText.Foreground = (Brush)FindResource("Ink");
-            StatusText.Text = "Applied";
+            ShowApplied();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or FormatException
                                       or ArgumentException or NotSupportedException or System.Text.Json.JsonException)
@@ -345,6 +347,24 @@ internal partial class SettingsWindow : Window
             Busy = false;
             Pages.IsEnabled = applyButton.IsEnabled = closeButton.IsEnabled = true;
         }
+    }
+
+    private void ShowApplied()
+    {
+        StatusText.Foreground = (Brush)FindResource("Ink");
+        StatusText.Text = AppliedText;
+        var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? 220 : 0))
+        {
+            BeginTime = TimeSpan.FromSeconds(2)
+        };
+        fade.Completed += (_, _) => ClearStatus();
+        StatusText.BeginAnimation(OpacityProperty, fade);
+    }
+
+    private void ClearStatus()
+    {
+        StatusText.Text = "";
+        StatusText.BeginAnimation(OpacityProperty, null);
     }
 
     private static void ValidateBindings(CaptureSettings settings)
