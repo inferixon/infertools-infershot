@@ -39,21 +39,8 @@ internal static class WindowBrand
         return row;
     }
 
-    internal static GalleryButton CreateCloseButton(Window window)
-    {
-        var button = new GalleryButton("close", "Close", window.Close, CloseSize);
-        void Reveal()
-        {
-            var visible = window.IsMouseOver || button.IsKeyboardFocusWithin;
-            button.Opacity = visible ? 1 : 0;
-            button.IsHitTestVisible = visible;
-        }
-        window.MouseEnter += (_, _) => Reveal();
-        window.MouseLeave += (_, _) => Reveal();
-        button.IsKeyboardFocusWithinChanged += (_, _) => Reveal();
-        Reveal();
-        return button;
-    }
+    internal static GalleryButton CreateCloseButton(Window window) =>
+        new("close", "Close", window.Close, CloseSize);
 
     private static BitmapSource LoadMark()
     {
