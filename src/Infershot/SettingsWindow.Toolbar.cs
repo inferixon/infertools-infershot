@@ -1,0 +1,214 @@
+using System.IO;
+using System.Text.Json.Nodes;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Microsoft.Win32;
+
+namespace Infershot;
+
+internal partial class SettingsWindow
+{
+    private const string ToolDragFormat = "InferShot.ToolbarTool";
+    private readonly List<ToolbarTool> toolOrder = [];
+    private readonly HashSet<string> enabledTools = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> managedTools = new(StringComparer.OrdinalIgnoreCase);
+    private readonly WrapPanel toolIcons = new();
+
+    private void BuildToolbarEditor(Panel page, ToolbarOptions toolbar)
+    {
+        toolOrder.AddRange(toolbar.Ordered);
+        managedTools.UnionWith(toolOrder.Select(entry => entry.Id));
+        enabledTools.UnionWith(toolbar.Enabled.Where(managedTools.Contains));
+        var row = new DockPanel();
+        var plus = AnnotationToolbar.CreateButton("Add custom stamp", AnnotationToolbar.AddToolIcon(), AddStamp);
+        plus.VerticalAlignment = VerticalAlignment.Top;
+        AutomationProperties.SetAutomationId(plus, "AddCustomStamp");
+        DockPanel.SetDock(plus, Dock.Right);
+        row.Children.Add(plus);
+        row.Children.Add(toolIcons);
+        page.Children.Add(row);
+        RenderToolbarEditor();
+    }
+
+    private void RenderToolbarEditor(string? focusId = null)
+    {
+        toolIcons.Children.Clear();
+        foreach (var entry in toolOrder)
+        {
+            Button button = null!;
+            button = AnnotationToolbar.CreateButton(entry.Name, AnnotationToolbar.DrawTool(entry), () =>
+            {
+                if (!enabledTools.Add(entry.Id)) enabledTools.Remove(entry.Id);
+                SetToolAppearance(button, entry.Id);
+            });
+            button.Margin = new Thickness(0, 0, 8, 8);
+            button.AllowDrop = true;
+            AutomationProperties.SetAutomationId(button, "Tool_" + entry.Id);
+            SetToolAppearance(button, entry.Id);
+            Point? press = null;
+            button.PreviewMouseLeftButtonDown += (_, e) => press = e.GetPosition(button);
+            button.PreviewMouseLeftButtonUp += (_, _) => press = null;
+            button.PreviewMouseMove += (_, e) =>
+            {
+                if (press is not { } start || e.LeftButton != MouseButtonState.Pressed) return;
+                var delta = e.GetPosition(button) - start;
+                if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                    Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+                press = null;
+                button.ReleaseMouseCapture();
+                DragDrop.DoDragDrop(button, new DataObject(ToolDragFormat, entry.Id), DragDropEffects.Move);
+            };
+            button.DragOver += (_, e) =>
+            {
+                e.Effects = e.Data.GetDataPresent(ToolDragFormat) ? DragDropEffects.Move : DragDropEffects.None;
+                e.Handled = true;
+            };
+            button.Drop += (_, e) =>
+            {
+                if (e.Data.GetData(ToolDragFormat) is not string id || id == entry.Id) return;
+                var source = toolOrder.FindIndex(tool => tool.Id == id);
+                if (source >= 0) MoveTool(source, toolOrder.IndexOf(entry), restoreFocus: false);
+                e.Handled = true;
+            };
+            button.PreviewKeyDown += (_, e) =>
+            {
+                if (e.Key == Key.Delete && entry.Kind == Tool.CustomStamp)
+                {
+                    RemoveStamp(entry);
+                    e.Handled = true;
+                }
+                else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is Key.Left or Key.Right)
+                {
+                    var index = toolOrder.IndexOf(entry);
+                    MoveTool(index, index + (e.Key == Key.Left ? -1 : 1), restoreFocus: true);
+                    e.Handled = true;
+                }
+            };
+            if (entry.Kind == Tool.CustomStamp)
+                button.PreviewMouseRightButtonUp += (_, e) => { e.Handled = true; RemoveStamp(entry); };
+            toolIcons.Children.Add(button);
+            if (entry.Id == focusId) button.Focus();
+        }
+    }
+
+    private void SetToolAppearance(Button button, string id)
+    {
+        var enabled = enabledTools.Contains(id);
+        ((Image)button.Content).Opacity = enabled ? 1 : .32;
+        AutomationProperties.SetItemStatus(button, enabled ? "On" : "Off");
+    }
+
+    private void MoveTool(int source, int destination, bool restoreFocus)
+    {
+        if (destination < 0 || destination >= toolOrder.Count || source == destination) return;
+        var entry = toolOrder[source];
+        toolOrder.RemoveAt(source);
+        toolOrder.Insert(destination, entry);
+        RenderToolbarEditor(restoreFocus ? entry.Id : null);
+    }
+
+    private void RemoveStamp(ToolbarTool entry)
+    {
+        toolOrder.Remove(entry);
+        enabledTools.Remove(entry.Id);
+        RenderToolbarEditor();
+    }
+
+    private void AddStamp()
+    {
+        var dialog = new Window
+        {
+            Owner = this, Title = "Custom stamp", WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
+            Background = (Brush)FindResource("Shell"), Foreground = Foreground, FontFamily = FontFamily, FontSize = FontSize
+        };
+        var panel = new StackPanel { Width = 244, Margin = new Thickness(14) };
+        var symbol = TextField("StampSymbol", "Stamp symbol", "");
+        symbol.MaxLength = 32;
+        symbol.FontFamily = new FontFamily("Segoe UI");
+        foreach (var key in new[] { "Surface", "Ink", "Chrome", "Accent" })
+            dialog.Resources[key] = FindResource(key);
+        symbol.Style = (Style)FindResource(typeof(TextBox));
+        panel.Children.Add(new TextBlock { Text = "Symbol", Margin = new Thickness(0, 0, 0, 6) });
+        panel.Children.Add(symbol);
+        ToolbarTool? imported = null;
+        var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        panel.Children.Add(status);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        var import = new GalleryButton("screenshots", "Import PNG", () =>
+        {
+            var chooser = new OpenFileDialog { Title = "Import PNG", Filter = "PNG images|*.png" };
+            if (chooser.ShowDialog(dialog) != true) return;
+            try
+            {
+                var image = StampImage.Import(chooser.FileName);
+                var name = Path.GetFileNameWithoutExtension(chooser.FileName);
+                imported = new ToolbarTool(Tool.CustomStamp, $"stamp_{Guid.NewGuid():N}",
+                    name.Length is > 0 and <= 80 ? $"Stamp {name}" : "Image stamp", Image: image);
+                dialog.DialogResult = true;
+            }
+            catch (Exception error) when (error is IOException or FormatException or ArgumentException
+                                          or UnauthorizedAccessException or NotSupportedException)
+            {
+                status.Text = error.Message;
+            }
+        });
+        buttons.Children.Add(import);
+        var confirm = new GalleryButton("apply", "Add stamp", () => dialog.DialogResult = true)
+        {
+            IsDefault = true, IsEnabled = false
+        };
+        symbol.TextChanged += (_, _) => confirm.IsEnabled = ToolbarTool.IsValidSymbol(symbol.Text.Trim());
+        buttons.Children.Add(confirm);
+        panel.Children.Add(buttons);
+        dialog.Content = panel;
+        dialog.Loaded += (_, _) => symbol.Focus();
+        dialog.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) dialog.DialogResult = false; };
+        if (dialog.ShowDialog() != true) return;
+        var value = symbol.Text.Trim();
+        var entry = imported ?? new ToolbarTool(Tool.CustomStamp, $"stamp_{Guid.NewGuid():N}", $"Stamp {value}", Symbol: value);
+        var firstAction = toolOrder.FindIndex(tool => tool.IsAction);
+        toolOrder.Insert(firstAction < 0 ? toolOrder.Count : firstAction, entry);
+        managedTools.Add(entry.Id);
+        enabledTools.Add(entry.Id);
+        RenderToolbarEditor(entry.Id);
+    }
+
+    private void SaveToolbar(JsonObject root, IReadOnlyList<ToolbarTool> layout, IReadOnlySet<string> enabled)
+    {
+        var toolbar = CaptureSettings.Section(root, "toolbar");
+        UpdateIds("order", layout.Select(entry => entry.Id));
+        UpdateIds("tools", layout.Where(entry => enabled.Contains(entry.Id)).Select(entry => entry.Id));
+        var custom = layout.Where(entry => entry.Kind == Tool.CustomStamp).ToArray();
+        if (custom.Length > 0 || toolbar["custom_stamps"] is JsonObject)
+        {
+            var stamps = CaptureSettings.Section(toolbar, "custom_stamps");
+            var kept = custom.Select(entry => entry.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var id in stamps.Select(entry => entry.Key).Where(id => managedTools.Contains(id) && !kept.Contains(id)).ToArray())
+                stamps.Remove(id);
+            foreach (var entry in custom)
+            {
+                if (entry.Image is { } image)
+                {
+                    var stamp = CaptureSettings.Section(stamps, entry.Id);
+                    stamp["name"] = entry.Name;
+                    stamp["png"] = image.Png;
+                }
+                else stamps[entry.Id] = entry.Symbol;
+            }
+        }
+
+        void UpdateIds(string key, IEnumerable<string> ids)
+        {
+            var entries = new JsonArray(ids.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray());
+            if (toolbar[key] is JsonArray previous)
+                foreach (var entry in previous)
+                    if (entry is not JsonValue value || !value.TryGetValue<string>(out var id) || !managedTools.Contains(id))
+                        entries.Add(entry?.DeepClone());
+            toolbar[key] = entries;
+        }
+    }
+}

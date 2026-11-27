@@ -139,14 +139,13 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="Frame" CornerRadius="6" Background="Transparent" BorderThickness="1"
-                                BorderBrush="Transparent" Padding="{TemplateBinding Padding}">
+                        <Border Background="Transparent" Padding="{TemplateBinding Padding}">
                             <ContentPresenter x:Name="Glyph"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                <Setter Property="FontWeight" Value="Bold"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Glyph" Property="Effect" Value="{StaticResource Glow}"/>
@@ -156,27 +155,55 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style TargetType="CheckBox" BasedOn="{StaticResource Badge}">
-            <Setter Property="Padding" Value="3,1"/>
+        <Style x:Key="SliderTrackButton" TargetType="RepeatButton">
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="CheckBox">
-                        <Border BorderBrush="Transparent" BorderThickness="1" CornerRadius="6"
-                                Background="Transparent" Padding="{TemplateBinding Padding}">
-                            <StackPanel Orientation="Horizontal">
-                                <Path x:Name="Check" Data="M1,5 L4,8 10,2" Stroke="{DynamicResource Accent}" StrokeThickness="1.6"
-                                      Width="13" VerticalAlignment="Center" Opacity="0"/>
-                                <ContentPresenter x:Name="Glyph" VerticalAlignment="Center" Opacity=".65"/>
-                            </StackPanel>
-                        </Border>
+                    <ControlTemplate TargetType="RepeatButton">
+                        <Border Background="Transparent"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="Slider">
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Margin" Value="0,0,5,0"/>
+            <Setter Property="IsSnapToTickEnabled" Value="True"/>
+            <Setter Property="TickFrequency" Value="1"/>
+            <Setter Property="IsMoveToPointEnabled" Value="True"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Slider">
+                        <Grid x:Name="SliderFrame" Background="Transparent">
+                            <Border Height="3" Margin="6,0" VerticalAlignment="Center"
+                                    CornerRadius="2" Background="{DynamicResource Chrome}"/>
+                            <Track x:Name="PART_Track">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="Slider.DecreaseLarge" Style="{StaticResource SliderTrackButton}"/>
+                                </Track.DecreaseRepeatButton>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="Slider.IncreaseLarge" Style="{StaticResource SliderTrackButton}"/>
+                                </Track.IncreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Width="12">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Grid Background="Transparent">
+                                                    <Ellipse x:Name="Knob" Width="12" Height="12" Fill="{DynamicResource Accent}"/>
+                                                </Grid>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Knob" Property="Effect" Value="{StaticResource Glow}"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Check" Property="Opacity" Value="1"/>
-                                <Setter TargetName="Glyph" Property="Opacity" Value="1"/>
-                                <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Glyph" Property="Effect" Value="{StaticResource Glow}"/>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="SliderFrame" Property="Opacity" Value="0.45"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -191,7 +218,6 @@
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
-            <TextBlock Text="Settings" VerticalAlignment="Center" Foreground="{DynamicResource Ink}"/>
             <Border x:Name="CloseSlot" HorizontalAlignment="Right" VerticalAlignment="Center"
                     WindowChrome.IsHitTestVisibleInChrome="True"/>
             <TabControl x:Name="Pages" Grid.Row="1" Background="Transparent" BorderThickness="0">

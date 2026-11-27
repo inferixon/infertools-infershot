@@ -4,7 +4,10 @@ using System.Windows.Media;
 
 namespace Infershot;
 
-internal enum Tool { None, Freehand, Line, Arrow, DoubleArrow, Rectangle, Cross, Question, Repair, Text }
+internal enum Tool
+{
+    None, Freehand, Line, Arrow, DoubleArrow, Rectangle, Cross, Question, Repair, Text, CustomStamp, Undo, Redo, Erase
+}
 
 internal sealed class AnnotationHistory(int limit)
 {
@@ -149,7 +152,7 @@ internal static class AnnotationInk
         Path(drawing, fill, null, [end, end + back + side, end + back - side], closed: true);
     }
 
-    internal static void Stamp(DrawingContext drawing, Tool kind, Point center, double size, Pen pen)
+    internal static void Stamp(DrawingContext drawing, Tool kind, Point center, double size, Pen pen, string? symbol = null)
     {
         var half = size / 2;
         switch (kind)
@@ -159,7 +162,8 @@ internal static class AnnotationInk
                 drawing.DrawLine(pen, center + new Vector(half, -half), center + new Vector(-half, half));
                 break;
             case Tool.Question:
-                var text = new FormattedText("?", CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+            case Tool.CustomStamp:
+                var text = new FormattedText(symbol ?? "?", CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
                     QuestionFont, Math.Max(16, Math.Round(size)), pen.Brush, 1);
                 drawing.DrawText(text, center - new Vector(text.Width / 2, text.Height / 2));
                 break;

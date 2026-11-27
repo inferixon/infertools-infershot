@@ -84,7 +84,7 @@ internal sealed partial class SelectionWindow : Window
             Source = desktop.Image, Width = surface.Width, Height = surface.Height, IsHitTestVisible = false
         });
         surface.Children.Add(new VisualHost(chrome) { IsHitTestVisible = false });
-        toolbar = new AnnotationToolbar(surface.Width, settings.Markup, settings.ToolbarTools, () => tool, () => colorIndex, () => width,
+        toolbar = new AnnotationToolbar(surface.Width, settings.Markup, settings.Toolbar, () => activeTool, () => colorIndex, () => width,
             SelectTool, SelectColor, SelectWidth, () => NavigateHistory(false), () => NavigateHistory(true),
             ClearAnnotations, () => history.CanUndo || draft is not null, () => history.CanRedo);
         surface.Children.Add(toolbar);
@@ -364,7 +364,7 @@ internal sealed partial class SelectionWindow : Window
             e.Handled = true;
             if (DiscardPending() || tool != Tool.None)
             {
-                tool = Tool.None;
+                activeTool = null;
                 Cursor = Cursors.Cross;
                 toolbar.Refresh();
                 Draw();

@@ -1,6 +1,7 @@
 """Interactive WPF tray/Settings integration test. Use an unlocked Windows desktop."""
 
 import argparse
+import base64
 import ctypes
 import json
 import os
@@ -8,6 +9,7 @@ import subprocess
 import time
 import tkinter as tk
 from contextlib import contextmanager
+from io import BytesIO
 from pathlib import Path
 
 from PIL import Image
@@ -17,13 +19,15 @@ from wpf_parity import U, chord, drag, file_contains, focus_test_window, pixel_a
 SETUP_ACTIONS = Path(__file__).with_name("settings_actions.ps1")
 
 
-def settings_action(fixture, process, action, folder=None):
+def settings_action(fixture, process, action, folder=None, stamp=None):
     command = [
         "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
         "-File", str(SETUP_ACTIONS), "-AppId", str(process.pid), "-Action", action,
     ]
     if folder is not None:
         command += ["-Folder", str(folder)]
+    if stamp is not None:
+        command += ["-StampPath", str(stamp)]
     with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           creationflags=subprocess.CREATE_NO_WINDOW) as helper:
         try:
@@ -76,18 +80,22 @@ def exercise(executable, work, fixture):
     old = first / "Old captures"
     base = {
         "save_path": str(old), "format": "png", "copy_to_clipboard": True,
-        "preserve": ["kept"], "gallery": {"show_sheets": False, "limit": 9},
+        "preserve": ["kept"], "colors": ["#24e088", "#ee5588", "#123456"], "gallery": {"show_sheets": False, "limit": 9},
         "text": {"font_family": "Palatino Linotype", "unrelated": 7},
         "hotkeys": {"fullscreen": "Ctrl+PrintScreen"},
         "toolbar": {"tools": ["freehand", "line", "arrow", "double_arrow", "rectangle",
             "cross", "question", "repair", "text", "future_tool"]},
     }
     config_a.write_text(json.dumps(base), encoding="utf-8")
+    stamp = work / "fixture badge.png"
+    image_stamp = Image.new("RGBA", (64, 32))
+    image_stamp.paste((255, 180, 25, 255), (16, 7, 48, 25))
+    image_stamp.save(stamp)
     trace = work / "live.log"
     x, y = fixture.winfo_rootx(), fixture.winfo_rooty()
 
     def settings(process, action, folder=None):
-        settings_action(fixture, process, action, folder)
+        settings_action(fixture, process, action, folder, stamp if action == "Edit" else None)
 
     def at(dx, dy):
         return x + dx, y + dy
@@ -110,6 +118,12 @@ def exercise(executable, work, fixture):
             unicode_text("QA")
             chord(0x11, 0x0D)
             wait_for(lambda: file_contains(trace, "px, Arial"), "configured text renderer")
+            drag(at(50 + 8 * 42 + 17, 90 - 25))
+            wait_for(lambda: file_contains(trace, "toolbar tool=CustomStamp"), "custom stamp tool")
+            drag(at(260, 210))
+            drag(at(370, 210), at(415, 255))
+            drag(at(50 + 9 * 42 + 17, 90 - 25))
+            drag(at(300, 135))
         chord(0x77)  # F8, changed in Settings.
         output = dest / f"ScreenShot-{number:03}.jpg"
         wait_for(output.exists, "capture saved with configured shortcut and format")
@@ -120,6 +134,17 @@ def exercise(executable, work, fixture):
                 note = note_bitmap(image)
                 pixels = note.get_flattened_data() if hasattr(note, "get_flattened_data") else note.getdata()
                 assert any(g > 120 and g > 1.4 * r and g > 1.25 * b for r, g, b in pixels)
+                def stamp_height(left, right):
+                    area = image.convert("RGB").crop((left, 60, right, 180))
+                    rows = [y for y in range(area.height) if any(
+                        g > 135 and g > 1.55 * r and g > 1.25 * b
+                        for r, g, b in (area.getpixel((x, y)) for x in range(area.width)))]
+                    return max(rows) - min(rows) + 1
+                assert stamp_height(265, 370) > stamp_height(155, 260), "dragged stamp must be larger"
+                rgb = image.convert("RGB")
+                r, g, b = rgb.getpixel((250, 45))
+                assert r > 160 and g > 120 and b < 100, "PNG stamp did not export"
+                assert max(rgb.getpixel((230, 45))) < 110, "PNG alpha did not stay transparent"
             return sum(image.quantization[0])
 
     with running(executable, first, trace) as process:
@@ -129,6 +154,17 @@ def exercise(executable, work, fixture):
         assert data["preserve"] == ["kept"] and data["gallery"] == base["gallery"]
         assert data["text"]["unrelated"] == 7 and data["hotkeys"]["fullscreen"] == "Ctrl+PrintScreen"
         assert "future_tool" in data["toolbar"]["tools"] and "freehand" not in data["toolbar"]["tools"]
+        assert data["colors"] == ["#24E088", "#EE5588"]
+        assert data["toolbar"]["order"].index("arrow") < data["toolbar"]["order"].index("line")
+        stamps = data["toolbar"]["custom_stamps"]
+        assert len(stamps) == 2 and all(key in data["toolbar"]["tools"] for key in stamps)
+        assert "◆" in stamps.values() and data["hotkeys"]["line_finish"] == "Shift+LeftMouse"
+        assert data["hotkeys"]["rectangle"] == "Ctrl+Alt+PrintScreen", data["hotkeys"]["rectangle"]
+        assert data["hotkeys"]["screenshot_manager"] == "Ctrl+Shift+PrintScreen", data["hotkeys"]["screenshot_manager"]
+        png = next(value["png"] for value in stamps.values() if isinstance(value, dict))
+        with Image.open(BytesIO(base64.b64decode(png))) as saved:
+            assert saved.convert("RGBA").tobytes() == image_stamp.tobytes()
+        stamp.unlink()
         assert data["save_path"] == str(dest) and data["format"] == "jpg" and data["quality"] == 24
         saved = config_a.read_bytes()
         settings(process, "Invalid")

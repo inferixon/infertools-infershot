@@ -108,6 +108,12 @@ internal sealed class Program : Application
         {
             if (swallowing) return 1;
             var modifiers = CurrentModifiers();
+            if (setup is { IsRecording: true } editor)
+            {
+                swallowing = true;
+                Dispatcher.BeginInvoke(DispatcherPriority.Input, () => editor.RecordPrintScreen(modifiers));
+                return 1;
+            }
             if (modifiers == galleryModifiers || modifiers == captureModifiers)
             {
                 swallowing = true;

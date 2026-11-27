@@ -1,10 +1,8 @@
-using System.Globalization;
 using System.IO;
 using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -20,13 +18,11 @@ internal partial class SettingsWindow : Window
     private readonly TextBox folder;
     private readonly RadioButton png;
     private readonly RadioButton jpeg;
-    private readonly TextBox quality;
+    private readonly Slider quality;
     private readonly ComboBox font;
-    private readonly TextBox fontSize;
-    private readonly TextBox colors;
-    private readonly Dictionary<string, TextBox> shortcuts = new();
-    private readonly Dictionary<Tool, CheckBox> tools = new();
+    private readonly Slider fontSize;
     private readonly TextBlock preview;
+    private readonly List<Color> palette;
     private readonly WrapPanel swatches;
     private readonly GalleryButton applyButton;
     private readonly GalleryButton closeButton;
@@ -69,26 +65,14 @@ internal partial class SettingsWindow : Window
         formats.Children.Add(png);
         formats.Children.Add(jpeg);
         AddRow(capture, "Format", formats);
-        quality = TextField("Quality", "JPEG quality", settings.Quality.ToString(CultureInfo.InvariantCulture));
-        quality.Width = 76;
-        quality.HorizontalAlignment = HorizontalAlignment.Left;
-        quality.IsEnabled = jpeg.IsChecked == true;
-        jpeg.Checked += (_, _) => quality.IsEnabled = true;
-        jpeg.Unchecked += (_, _) => quality.IsEnabled = false;
-        AddRow(capture, "JPEG quality (1–100)", quality);
+        quality = new Slider { Minimum = 1, Maximum = 100, Value = settings.Quality };
+        var qualityField = SliderField(quality, "Quality", "JPEG quality");
+        qualityField.IsEnabled = jpeg.IsChecked == true;
+        jpeg.Checked += (_, _) => qualityField.IsEnabled = true;
+        jpeg.Unchecked += (_, _) => qualityField.IsEnabled = false;
+        AddRow(capture, "JPEG quality", qualityField);
 
-        var keys = Page("Hotkeys");
-        keys.Children.Add(new TextBlock
-        {
-            Text = "Capture and manager use PrintScreen. Use LeftMouse or RightMouse for mouse bindings.",
-            Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10)
-        });
-        foreach (var (key, label, value) in Hotkeys(settings))
-        {
-            var field = TextField("Hotkey_" + key, label, value);
-            shortcuts.Add(key, field);
-            AddRow(keys, label, field);
-        }
+        BuildHotkeys(Page("Hotkeys"), settings);
 
         var look = Page("Appearance");
         font = new ComboBox { IsEditable = true, IsTextSearchEnabled = true, MinHeight = 32 };
@@ -98,52 +82,30 @@ internal partial class SettingsWindow : Window
         AutomationProperties.SetAutomationId(font, "AnnotationFont");
         AutomationProperties.SetName(font, "Annotation font");
         AddRow(look, "Annotation font", font);
-        fontSize = TextField("FontSize", "Font size in points", ((int)settings.FontPoints).ToString(CultureInfo.InvariantCulture));
-        fontSize.Width = 76;
-        fontSize.HorizontalAlignment = HorizontalAlignment.Left;
-        AddRow(look, "Font size (pt)", fontSize);
-        colors = TextField("Colors", "Colors in hexadecimal", string.Join(", ", settings.Markup.Colors
-            .Select(item => "#" + item.Color.ToString()[3..])));
-        var palette = new DockPanel();
-        var picker = new GalleryButton("add-color", "Add color", AddColor, 32) { Margin = new Thickness(5, 0, 0, 0) };
-        DockPanel.SetDock(picker, Dock.Right);
-        palette.Children.Add(picker);
-        palette.Children.Add(colors);
-        AddRow(look, "Palette (#RRGGBB)", palette);
-        swatches = new WrapPanel { Margin = new Thickness(174, 2, 0, 4) };
-        look.Children.Add(swatches);
+        fontSize = new Slider { Minimum = 8, Maximum = 96, Value = settings.FontPoints };
+        AddRow(look, "Font size (pt)", SliderField(fontSize, "FontSize", "Font size in points"));
         preview = new TextBlock { Text = "InferShot · Знімок", Margin = new Thickness(174, 12, 0, 4), TextWrapping = TextWrapping.Wrap };
         look.Children.Add(preview);
         font.AddHandler(TextBox.TextChangedEvent, new TextChangedEventHandler((_, _) => RefreshPreview()));
-        fontSize.TextChanged += (_, _) => RefreshPreview();
-        colors.TextChanged += (_, _) => RefreshPreview();
-        RefreshPreview();
+        fontSize.ValueChanged += (_, _) => RefreshPreview();
 
         var icons = Page("Toolbar icons");
-        var toolGrid = new UniformGrid { Columns = 2 };
-        icons.Children.Add(toolGrid);
-        foreach (var (tool, label) in AnnotationToolbar.BuiltInTools)
-        {
-            var row = new StackPanel { Orientation = Orientation.Horizontal };
-            row.Children.Add(new Image { Source = AnnotationToolbar.DrawTool(tool), Width = 28, Height = 28 });
-            row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) });
-            var box = new CheckBox
-            {
-                Content = row, IsChecked = settings.ToolbarTools.Contains(tool),
-                VerticalContentAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 0, 4)
-            };
-            AutomationProperties.SetAutomationId(box, "Tool_" + AnnotationToolbar.ToolKey(tool));
-            AutomationProperties.SetName(box, label);
-            tools.Add(tool, box);
-            toolGrid.Children.Add(box);
-        }
+        BuildToolbarEditor(icons, settings.Toolbar);
+        palette = settings.Markup.Colors.Select(brush => brush.Color).ToList();
+        var paletteRow = new DockPanel { Margin = new Thickness(0, 14, 0, 0) };
+        var picker = new GalleryButton("add-color", "Add color", AddColor, 32);
+        DockPanel.SetDock(picker, Dock.Right);
+        paletteRow.Children.Add(picker);
+        swatches = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+        paletteRow.Children.Add(swatches);
+        icons.Children.Add(paletteRow);
+        RefreshSwatches();
         Pages.SelectedIndex = 0;
 
-        PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Escape && !Busy && !font.IsDropDownOpen) Close();
-        };
+        PreviewKeyDown += OnSettingsKeyDown;
+        PreviewMouseDown += OnSettingsMouseDown;
+        Deactivated += (_, _) => StopRecording();
+        Pages.SelectionChanged += (_, e) => { if (e.Source == Pages) StopRecording(); };
         Closing += (_, e) => e.Cancel = Busy;
     }
 
@@ -172,9 +134,9 @@ internal partial class SettingsWindow : Window
         return box;
     }
 
-    private static void AddRow(Panel page, string label, FrameworkElement field)
+    private static Grid AddRow(Panel page, string label, FrameworkElement field)
     {
-        var row = new Grid { Margin = new Thickness(0, 0, 0, 7) };
+        var row = new Grid { Margin = new Thickness(0, 0, 0, 7), Background = Brushes.Transparent };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(174) });
         row.ColumnDefinitions.Add(new ColumnDefinition());
         row.Children.Add(new TextBlock
@@ -185,6 +147,7 @@ internal partial class SettingsWindow : Window
         Grid.SetColumn(field, 1);
         row.Children.Add(field);
         page.Children.Add(row);
+        return row;
     }
 
     private void Browse()
@@ -196,39 +159,62 @@ internal partial class SettingsWindow : Window
 
     private sealed record DialogOwner(nint Handle) : Forms.IWin32Window;
 
+    private static DockPanel SliderField(Slider slider, string id, string label)
+    {
+        AutomationProperties.SetAutomationId(slider, id);
+        AutomationProperties.SetName(slider, label);
+        var row = new DockPanel();
+        var value = new TextBlock { Width = 36, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        value.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(nameof(Slider.Value))
+        {
+            Source = slider, StringFormat = "0"
+        });
+        DockPanel.SetDock(value, Dock.Right);
+        row.Children.Add(value);
+        row.Children.Add(slider);
+        return row;
+    }
+
     private void AddColor()
     {
         using var dialog = new Forms.ColorDialog { FullOpen = true };
         if (dialog.ShowDialog(new DialogOwner(new WindowInteropHelper(this).Handle)) != Forms.DialogResult.OK) return;
-        var color = dialog.Color;
-        var hex = $"#{color.R:X2}{color.G:X2}{color.B:X2}";
-        colors.Text = string.IsNullOrWhiteSpace(colors.Text) ? hex : colors.Text.TrimEnd() + ", " + hex;
+        palette.Add(Color.FromRgb(dialog.Color.R, dialog.Color.G, dialog.Color.B));
+        RefreshSwatches();
     }
 
-    private string[] Palette() => colors.Text.Split([',', ';', '\r', '\n'],
-        StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+    private void RefreshSwatches()
+    {
+        swatches.Children.Clear();
+        for (var i = 0; i < palette.Count; i++)
+        {
+            var index = i;
+            var color = palette[i];
+            var tile = new Button
+            {
+                Width = 22, Height = 22, Background = new SolidColorBrush(color), Cursor = Cursors.Hand,
+                BorderThickness = new Thickness(1), BorderBrush = (Brush)FindResource("Chrome"),
+                Template = GalleryButton.ButtonSkin(), Margin = new Thickness(0, 4, 8, 4)
+            };
+            AutomationProperties.SetName(tile, $"Palette color #{color.ToString()[3..]}");
+            void Remove()
+            {
+                palette.RemoveAt(index);
+                RefreshSwatches();
+            }
+            tile.PreviewMouseRightButtonUp += (_, e) => { e.Handled = true; Remove(); };
+            tile.PreviewKeyDown += (_, e) => { if (e.Key == Key.Delete) { e.Handled = true; Remove(); } };
+            swatches.Children.Add(tile);
+        }
+        RefreshPreview();
+    }
 
     private void RefreshPreview()
     {
-        swatches.Children.Clear();
-        Brush? first = null;
-        foreach (var value in Palette())
-        {
-            if (value.Length != 7 || value[0] != '#' ||
-                !uint.TryParse(value.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out _)) continue;
-            var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(value));
-            first ??= brush;
-            swatches.Children.Add(new Border
-            {
-                Background = brush, Width = 20, Height = 20, CornerRadius = new CornerRadius(10),
-                BorderThickness = new Thickness(1), BorderBrush = (Brush)FindResource("Chrome"),
-                Margin = new Thickness(0, 0, 7, 4)
-            });
-        }
-        preview.Foreground = first ?? Foreground;
+        preview.Foreground = palette.Count > 0 ? new SolidColorBrush(palette[0]) : Foreground;
         try { preview.FontFamily = string.IsNullOrWhiteSpace(font.Text) ? FontFamily : new FontFamily(font.Text); }
         catch (ArgumentException) { preview.FontFamily = FontFamily; }
-        preview.FontSize = int.TryParse(fontSize.Text, out var size) ? Math.Clamp(size, 8, 96) * 4 / 3.0 : 24;
+        preview.FontSize = fontSize.Value * 4 / 3.0;
     }
 
     private static IEnumerable<(string Key, string Label, string Value)> Hotkeys(CaptureSettings s)
@@ -259,36 +245,27 @@ internal partial class SettingsWindow : Window
             output = Path.GetFullPath(output);
             if (File.Exists(output)) throw new FormatException("The screenshot path points to a file.");
             var format = jpeg.IsChecked == true ? "jpg" : "png";
-            var compression = Number(quality.Text, "JPEG quality", 1, 100);
+            var compression = (int)quality.Value;
             var fontName = font.Text.Trim();
             if (fontName.Length == 0) throw new FormatException("Choose an annotation font.");
-            var points = Number(fontSize.Text, "Font size", 8, 96);
-            var palette = Palette();
-            var bindings = shortcuts.ToDictionary(entry => entry.Key, entry => entry.Value.Text.Trim());
-            if (bindings.Values.Any(string.IsNullOrWhiteSpace)) throw new FormatException("Enter a value for every shortcut.");
-            var enabled = tools.Where(entry => entry.Value.IsChecked == true)
-                .Select(entry => AnnotationToolbar.ToolKey(entry.Key)).ToArray();
+            var points = (int)fontSize.Value;
+            var colors = palette.Select(value => "#" + value.ToString()[3..]).ToArray();
+            var bindings = shortcuts.ToDictionary(entry => entry.Key, entry => entry.Value.Value);
+            var layout = toolOrder.ToArray();
+            var enabled = enabledTools.ToHashSet(StringComparer.OrdinalIgnoreCase);
             var current = await Task.Run(() => CaptureSettings.Update(path, root =>
             {
                 root["save_path"] = output;
                 root["format"] = format;
                 root["quality"] = compression;
-                root["colors"] = new JsonArray(palette.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
+                root["colors"] = new JsonArray(colors.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
                 var text = CaptureSettings.Section(root, "text");
                 text["font_family"] = fontName;
                 text["font_size"] = points;
                 var keys = CaptureSettings.Section(root, "hotkeys");
                 foreach (var (key, binding) in bindings) keys[key] = binding;
 
-                var toolbar = CaptureSettings.Section(root, "toolbar");
-                var known = AnnotationToolbar.BuiltInTools.Select(entry => AnnotationToolbar.ToolKey(entry.Tool))
-                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
-                var entries = new JsonArray(enabled.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
-                if (toolbar["tools"] is JsonArray previous)
-                    foreach (var entry in previous)
-                        if (entry is not JsonValue val || !val.TryGetValue<string>(out var key) || !known.Contains(key))
-                            entries.Add(entry?.DeepClone());
-                toolbar["tools"] = entries;
+                SaveToolbar(root, layout, enabled);
             }, ValidateBindings));
             applied(current);
             StatusText.Foreground = (Brush)FindResource("Ink");
@@ -306,10 +283,6 @@ internal partial class SettingsWindow : Window
             Pages.IsEnabled = applyButton.IsEnabled = closeButton.IsEnabled = true;
         }
     }
-
-    private static int Number(string value, string label, int min, int max) =>
-        int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) && parsed >= min && parsed <= max
-            ? parsed : throw new FormatException($"{label} must be between {min} and {max}.");
 
     private static void ValidateBindings(CaptureSettings settings)
     {

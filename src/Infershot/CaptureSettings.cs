@@ -10,7 +10,7 @@ namespace Infershot;
 internal sealed record CaptureSettings(
     string Folder, string Format, int Quality, string FilenameMask, bool Copy,
     FontFamily Font, double FontPoints, MarkupOptions Markup, GalleryOptions Gallery,
-    Shortcut Capture, Shortcut Manager, Shortcut Save, Shortcut Cancel, IReadOnlySet<Tool> ToolbarTools)
+    Shortcut Capture, Shortcut Manager, Shortcut Save, Shortcut Cancel, ToolbarOptions Toolbar)
 {
     public static string UserStateFolder => Path.Combine(
         Environment.GetEnvironmentVariable("LOCALAPPDATA") ??
@@ -59,18 +59,42 @@ internal sealed record CaptureSettings(
             Shortcut.Parse(String(hotkeys, "cancel", "Escape")), LoadToolbar(root));
     }
 
-    private static IReadOnlySet<Tool> LoadToolbar(JsonElement root)
+    private static ToolbarOptions LoadToolbar(JsonElement root)
     {
-        var tools = Property(Property(root, "toolbar"), "tools");
-        if (tools.ValueKind == JsonValueKind.Undefined)
-            return AnnotationToolbar.BuiltInTools.Select(entry => entry.Tool).ToHashSet();
-        if (tools.ValueKind != JsonValueKind.Array)
+        var toolbar = Property(root, "toolbar");
+        var tools = Property(toolbar, "tools");
+        if (tools.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Array))
             throw new FormatException("Toolbar tools must be a list of tool names.");
-        var keys = tools.EnumerateArray().Where(value => value.ValueKind == JsonValueKind.String)
-            .Select(value => value.GetString()).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return AnnotationToolbar.BuiltInTools.Select(entry => entry.Tool)
-            .Where(tool => keys.Contains(AnnotationToolbar.ToolKey(tool))).ToHashSet();
+        var entries = AnnotationToolbar.BuiltInTools.ToList();
+        var custom = Property(toolbar, "custom_stamps");
+        if (custom.ValueKind == JsonValueKind.Object)
+            foreach (var entry in custom.EnumerateObject())
+            {
+                if (!ToolbarTool.IsStampId(entry.Name)) continue;
+                if (entry.Value.ValueKind == JsonValueKind.String &&
+                    entry.Value.GetString() is { } symbol && ToolbarTool.IsValidSymbol(symbol))
+                    entries.Add(new ToolbarTool(Tool.CustomStamp, entry.Name, $"Stamp {symbol}", Symbol: symbol));
+                else if (Property(entry.Value, "png") is { ValueKind: JsonValueKind.String } png &&
+                    StampImage.FromConfig(png.GetString()!) is { } image)
+                    entries.Add(new ToolbarTool(Tool.CustomStamp, entry.Name,
+                        String(entry.Value, "name", "Image stamp"), Image: image));
+            }
+
+        var order = ReadToolIds(Property(toolbar, "order")).Select((id, index) => (id, index))
+            .DistinctBy(pair => pair.id, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(pair => pair.id, pair => pair.index, StringComparer.OrdinalIgnoreCase);
+        var ordered = entries.DistinctBy(entry => entry.Id, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(entry => order.GetValueOrDefault(entry.Id, int.MaxValue)).ToArray();
+        var enabled = tools.ValueKind == JsonValueKind.Undefined ? ordered.Select(entry => entry.Id)
+            : ReadToolIds(tools).Concat(ordered.Where(entry => entry.IsAction && !order.ContainsKey(entry.Id))
+                .Select(entry => entry.Id));
+        return new ToolbarOptions(ordered, enabled.ToHashSet(StringComparer.OrdinalIgnoreCase));
     }
+
+    private static IEnumerable<string> ReadToolIds(JsonElement list) =>
+        list.ValueKind == JsonValueKind.Array
+            ? list.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String).Select(item => item.GetString()!)
+            : [];
 
     private static Shortcut PrintShortcut(JsonElement hotkeys, string name, string fallback)
     {
@@ -193,6 +217,20 @@ internal sealed record CaptureSettings(
 internal sealed record GalleryOptions(int Limit, bool ShowSheets)
 {
     public bool Includes(bool sheet) => sheet == ShowSheets;
+}
+
+internal sealed record ToolbarOptions(IReadOnlyList<ToolbarTool> Ordered, IReadOnlySet<string> Enabled);
+
+internal sealed record ToolbarTool(Tool Kind, string Id, string Name, string? Symbol = null, StampImage? Image = null)
+{
+    public bool IsAction => Kind is Tool.Undo or Tool.Redo or Tool.Erase;
+
+    public static bool IsStampId(string id) =>
+        id.StartsWith("stamp_", StringComparison.OrdinalIgnoreCase) && Guid.TryParseExact(id.AsSpan(6), "N", out _);
+
+    public static bool IsValidSymbol(string value) =>
+        value.Length is > 0 and <= 32 && !value.Any(char.IsWhiteSpace) && !value.Any(char.IsControl) &&
+        StringInfo.GetNextTextElementLength(value) == value.Length;
 }
 
 internal sealed record MarkupOptions(

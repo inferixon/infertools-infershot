@@ -17,24 +17,29 @@ internal sealed class AnnotationToolbar : Canvas
     private static readonly Brush SelectedFill = Brush("#4024364a");
     private static readonly ControlTemplate Template = CreateTemplate();
     private static readonly Effect HoverGlow = CreateGlow();
-    internal static IReadOnlyList<(Tool Tool, string Name)> BuiltInTools { get; } =
+    internal static IReadOnlyList<ToolbarTool> BuiltInTools { get; } =
     [
-        (Tool.Freehand, "Freehand"), (Tool.Line, "Line"), (Tool.Arrow, "Arrow"),
-        (Tool.DoubleArrow, "Double arrow"), (Tool.Rectangle, "Rectangle"), (Tool.Cross, "Cross"),
-        (Tool.Question, "Question mark"), (Tool.Repair, "Repair stamp"), (Tool.Text, "Text annotation")
+        new(Tool.Freehand, "freehand", "Freehand"), new(Tool.Line, "line", "Line"),
+        new(Tool.Arrow, "arrow", "Arrow"), new(Tool.DoubleArrow, "double_arrow", "Double arrow"),
+        new(Tool.Rectangle, "rectangle", "Rectangle"), new(Tool.Cross, "cross", "Cross"),
+        new(Tool.Question, "question", "Question mark"), new(Tool.Repair, "repair", "Repair stamp"),
+        new(Tool.Text, "text", "Text annotation"), new(Tool.Undo, "undo", "Undo"),
+        new(Tool.Redo, "redo", "Redo"), new(Tool.Erase, "erase", "Erase annotations")
     ];
 
     private sealed record Entry(Border Slot, Button Button, Image Icon, Func<bool>? Selected, Func<bool>? Enabled);
 
     private readonly List<Entry> entries = [];
 
-    public AnnotationToolbar(double maxWidth, MarkupOptions options, IReadOnlySet<Tool> enabledTools, Func<Tool> selectedTool,
-        Func<int> selectedColor, Func<int> selectedWidth, Action<Tool> selectTool, Action<int> selectColor,
+    public AnnotationToolbar(double maxWidth, MarkupOptions options, ToolbarOptions layout, Func<ToolbarTool?> selectedTool,
+        Func<int> selectedColor, Func<int> selectedWidth, Action<ToolbarTool> selectTool, Action<int> selectColor,
         Action<int> selectWidth, Action undo, Action redo, Action erase, Func<bool> canUndo, Func<bool> canRedo)
     {
-        foreach (var (tool, name) in BuiltInTools)
-            if (enabledTools.Contains(tool))
-                Add(name, DrawTool(tool), () => selectTool(tool), () => selectedTool() == tool);
+        var tools = layout.Ordered.Where(tool => layout.Enabled.Contains(tool.Id)).ToArray();
+        var firstAction = Array.FindIndex(tools, tool => tool.IsAction);
+        if (firstAction < 0) firstAction = tools.Length;
+        foreach (var tool in tools.Take(firstAction)) AddTool(tool);
+
         for (var index = 0; index < options.Colors.Length; index++)
         {
             var colorIndex = index;
@@ -49,22 +54,27 @@ internal sealed class AnnotationToolbar : Canvas
                     drawing.DrawLine(AnnotationInk.Stroke(IconInk, Math.Min(12, width)), new(8, 25), new(26, 9))),
                 () => selectWidth(width), () => selectedWidth() == width);
         }
-        var undoIndex = entries.Count;
-        Add("Undo", HistoryIcon(1), undo, enabled: canUndo);
-        Add("Redo", HistoryIcon(-1), redo, enabled: canRedo);
-        Add("Erase annotations", Icon(drawing =>
+        var actionIndex = entries.Count;
+        foreach (var tool in tools.Skip(firstAction)) AddTool(tool);
+
+        void AddTool(ToolbarTool tool)
         {
-            var pen = AnnotationInk.Stroke(IconInk, 2);
-            AnnotationInk.Path(drawing, null, pen, [new(9, 22), new(17, 8), new(26, 15), new(18, 28)], closed: true);
-            drawing.DrawLine(pen, new(10, 22), new(21, 24));
-        }), erase);
+            var image = DrawTool(tool);
+            switch (tool.Kind)
+            {
+                case Tool.Undo: Add(tool.Name, image, undo, enabled: canUndo); break;
+                case Tool.Redo: Add(tool.Name, image, redo, enabled: canRedo); break;
+                case Tool.Erase: Add(tool.Name, image, erase); break;
+                default: Add(tool.Name, image, () => selectTool(tool), () => selectedTool() == tool); break;
+            }
+        }
 
         var x = 0;
         var y = 0;
         var widest = 0;
         for (var i = 0; i < entries.Count; i++)
         {
-            var gap = x == 0 ? 0 : i == undoIndex ? 24 : Gap;
+            var gap = x == 0 ? 0 : i == actionIndex ? 24 : Gap;
             if (x + gap + ButtonSize > Math.Max(ButtonSize, maxWidth - Gap * 2))
             {
                 x = gap = 0;
@@ -104,14 +114,27 @@ internal sealed class AnnotationToolbar : Canvas
             var enabled = entry.Enabled?.Invoke() != false;
             entry.Button.IsEnabled = enabled;
             entry.Icon.Opacity = enabled ? 1 : .37;
-            entry.Button.BorderBrush = selected ? IconInk : BorderInk;
-            entry.Button.Background = selected ? SelectedFill : ButtonFill;
+            SetButtonAppearance(entry.Button, selected);
             AutomationProperties.SetItemStatus(entry.Button, selected ? "Selected" : "");
         }
     }
 
     private void Add(string name, ImageSource source, Action activate, Func<bool>? selected = null,
         Func<bool>? enabled = null)
+    {
+        var button = CreateButton(name, source, activate);
+        var slot = new Border { Width = ButtonSize, Height = ButtonSize, Background = Brushes.Transparent, Child = button };
+        entries.Add(new Entry(slot, button, (Image)button.Content, selected, enabled));
+        Children.Add(slot);
+    }
+
+    internal static void SetButtonAppearance(Button button, bool selected)
+    {
+        button.BorderBrush = selected ? IconInk : BorderInk;
+        button.Background = selected ? SelectedFill : ButtonFill;
+    }
+
+    internal static Button CreateButton(string name, ImageSource source, Action activate)
     {
         var icon = new Image { Source = source, Width = ButtonSize, Height = ButtonSize };
         var button = new Button
@@ -120,13 +143,12 @@ internal sealed class AnnotationToolbar : Canvas
             BorderThickness = new Thickness(1), Content = icon, Template = Template,
             Padding = new Thickness(0)
         };
-        var slot = new Border { Width = ButtonSize, Height = ButtonSize, Background = Brushes.Transparent, Child = button };
+        SetButtonAppearance(button, false);
         button.Click += (_, _) => activate();
         button.MouseEnter += (_, _) => icon.Effect = HoverGlow;
         button.MouseLeave += (_, _) => icon.Effect = null;
         AutomationProperties.SetName(button, name);
-        entries.Add(new Entry(slot, button, icon, selected, enabled));
-        Children.Add(slot);
+        return button;
     }
 
     private static ControlTemplate CreateTemplate()
@@ -167,10 +189,16 @@ internal sealed class AnnotationToolbar : Canvas
         return icon;
     }
 
-    internal static string ToolKey(Tool tool) => tool == Tool.DoubleArrow ? "double_arrow" : tool.ToString().ToLowerInvariant();
-
-    internal static DrawingImage DrawTool(Tool tool) => Icon(drawing =>
+    internal static DrawingImage DrawTool(ToolbarTool entry) => entry.Kind switch
     {
+        Tool.Undo => HistoryIcon(1),
+        Tool.Redo => HistoryIcon(-1),
+        _ => Icon(drawing => PaintTool(drawing, entry))
+    };
+
+    private static void PaintTool(DrawingContext drawing, ToolbarTool entry)
+    {
+        var tool = entry.Kind;
         var pen = AnnotationInk.Stroke(IconInk, 2.7);
         var center = new Point(17, 17);
         switch (tool)
@@ -193,15 +221,33 @@ internal sealed class AnnotationToolbar : Canvas
             case Tool.Repair:
                 AnnotationInk.Stamp(drawing, tool, center, tool == Tool.Cross ? 16 : 28, pen);
                 break;
+            case Tool.Erase:
+                var eraser = AnnotationInk.Stroke(IconInk, 2);
+                AnnotationInk.Path(drawing, null, eraser, [new(9, 22), new(17, 8), new(26, 15), new(18, 28)], closed: true);
+                drawing.DrawLine(eraser, new(10, 22), new(21, 24));
+                break;
             case Tool.Text:
             case Tool.Question:
-                var text = new FormattedText(tool == Tool.Text ? "T" : "?",
+            case Tool.CustomStamp:
+                if (entry.Image is { } image)
+                {
+                    image.Draw(drawing, center, 22);
+                    break;
+                }
+                var text = new FormattedText(entry.Symbol ?? (tool == Tool.Text ? "T" : "?"),
                     System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
                     new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal),
                     22, IconInk, 1);
                 drawing.DrawText(text, center - new Vector(text.Width / 2, text.Height / 2));
                 break;
         }
+    }
+
+    internal static DrawingImage AddToolIcon() => Icon(drawing =>
+    {
+        var pen = AnnotationInk.Stroke(IconInk, 2);
+        drawing.DrawLine(pen, new(10, 17), new(24, 17));
+        drawing.DrawLine(pen, new(17, 10), new(17, 24));
     });
 
     private static DrawingImage HistoryIcon(int direction) => Icon(drawing =>

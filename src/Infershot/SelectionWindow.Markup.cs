@@ -11,7 +11,8 @@ internal sealed partial class SelectionWindow
     private Brush ink = DefaultInk;
     private Pen strokePen = null!;
     private Pen inkPen = null!;
-    private Tool tool;
+    private ToolbarTool? activeTool;
+    private Tool tool => activeTool?.Kind ?? Tool.None;
     private int colorIndex;
     private int width;
     private MarkDraft? draft;
@@ -25,17 +26,19 @@ internal sealed partial class SelectionWindow
         public Point End { get; set; } = start;
         public Pen Pen { get; } = pen;
         public double Size { get; set; }
+        public string? Symbol { get; init; }
+        public StampImage? Image { get; init; }
         public List<Point>? Points { get; } = kind == Tool.Freehand ? [start] : null;
     }
 
     private bool ToolbarAvailable => !saving && editor is null && drag == Drag.None && shapeButton is null;
     private static bool IsShape(Tool kind) => kind is Tool.Line or Tool.Arrow or Tool.DoubleArrow or Tool.Rectangle;
 
-    private void SelectTool(Tool next)
+    private void SelectTool(ToolbarTool next)
     {
         if (!ToolbarAvailable) return;
         DiscardPending();
-        tool = tool == next ? Tool.None : next;
+        activeTool = activeTool == next ? null : next;
         toolbar.Refresh();
         trace($"toolbar tool={tool}");
     }
@@ -77,7 +80,7 @@ internal sealed partial class SelectionWindow
         if (!ToolbarAvailable) return;
         DiscardPending();
         history.Clear();
-        tool = Tool.None;
+        activeTool = null;
         toolbar.Refresh();
         Draw();
     }
@@ -138,12 +141,17 @@ internal sealed partial class SelectionWindow
             {
                 var size = kind switch
                 {
-                    Tool.Cross => options.CrossSize, Tool.Question => options.QuestionSize, _ => options.RepairSize
+                    Tool.Cross => options.CrossSize,
+                    Tool.Question or Tool.CustomStamp => options.QuestionSize,
+                    _ => options.RepairSize
                 };
                 var half = Math.Min(size, Math.Min(selection.Width, selection.Height)) / 2;
                 var center = new Point(Math.Clamp(point.X, selection.Left + half, selection.Right - half),
                     Math.Clamp(point.Y, selection.Top + half, selection.Bottom - half));
-                draft = new MarkDraft(kind, center, strokePen) { Size = half * 2 };
+                draft = new MarkDraft(kind, center, strokePen)
+                {
+                    Size = half * 2, Symbol = activeTool?.Symbol, Image = activeTool?.Image
+                };
             }
             DrawDraft(draft);
         }
@@ -241,6 +249,8 @@ internal sealed partial class SelectionWindow
         {
             if (mark.Start != mark.End) AnnotationInk.Shape(drawing, mark.Kind, mark.Start, mark.End, mark.Pen);
         }
-        else AnnotationInk.Stamp(drawing, mark.Kind, mark.Start, mark.Size, mark.Pen);
+        else if (mark.Image is { } image)
+            image.Draw(drawing, mark.Start, mark.Size);
+        else AnnotationInk.Stamp(drawing, mark.Kind, mark.Start, mark.Size, mark.Pen, mark.Symbol);
     }
 }

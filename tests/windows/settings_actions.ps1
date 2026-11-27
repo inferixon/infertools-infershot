@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory)][int]$AppId,
-    [Parameter(Mandatory)][ValidateSet('Tray','Edit','Invalid','Read','HighQuality','Other')][string]$Action,
-    [string]$Folder
+    [Parameter(Mandatory)][ValidateSet('Tray','Edit','Invalid','Read','HighQuality','Other','StampOnly')][string]$Action,
+    [string]$Folder,
+    [string]$StampPath
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -52,8 +53,7 @@ function Find-Settings {
     } 'visible Settings window'
 }
 
-if ($Action -eq 'Tray') {
-    Add-Type @'
+Add-Type @'
 using System;
 using System.Runtime.InteropServices;
 public static class SettingsMouse {
@@ -65,6 +65,24 @@ public static class SettingsMouse {
     [DllImport("user32.dll", EntryPoint="PostMessageW")] public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wparam, IntPtr lparam);
     [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr context);
     [DllImport("user32.dll")] public static extern bool SetPhysicalCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+    [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr parent, int id);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr parameter, string text);
+    public static void SubmitFileName(IntPtr picker, string path) {
+        var combo = GetDlgItem(picker, 1148);
+        if (combo == IntPtr.Zero) throw new InvalidOperationException("Could not find the native file picker filename.");
+        var inner = FindWindowEx(combo, IntPtr.Zero, "ComboBox", null);
+        var edit = FindWindowEx(inner == IntPtr.Zero ? combo : inner, IntPtr.Zero, "Edit", null);
+        if (edit == IntPtr.Zero || SendMessage(edit, 0x000C, IntPtr.Zero, path) == IntPtr.Zero)
+            throw new InvalidOperationException("Could not set the native file picker filename.");
+        var submit = GetDlgItem(picker, 1);
+        if (submit == IntPtr.Zero || !PostMessage(picker, 0x0111, (IntPtr)1, submit))
+            throw new InvalidOperationException("Could not submit the native file picker filename.");
+    }
     [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint process);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
@@ -72,7 +90,9 @@ public static class SettingsMouse {
     [DllImport("shell32.dll")] public static extern int Shell_NotifyIconGetRect(ref IconId id, out Rect rect);
 }
 '@
-    [void][SettingsMouse]::SetProcessDpiAwarenessContext([IntPtr](-4))
+[void][SettingsMouse]::SetProcessDpiAwarenessContext([IntPtr](-4))
+
+if ($Action -eq 'Tray') {
 
     $tray = [SettingsMouse]::FindNamedWindow([IntPtr]::Zero, 'InferShot Tray')
     [uint32]$owner = 0
@@ -132,6 +152,56 @@ function Set-Value($Id, $Value) {
 function Get-Value($Id) {
     (By-Id $Id).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
 }
+function Range-Value($Id) {
+    (By-Id $Id).GetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern)
+}
+function Send-Keys([byte[]]$Keys) {
+    foreach ($key in $Keys) {
+        [SettingsMouse]::keybd_event($key, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 40
+    }
+    for ($i = $Keys.Count - 1; $i -ge 0; $i--) {
+        [SettingsMouse]::keybd_event($Keys[$i], 0, 2, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 40
+    }
+}
+function Record-Hotkey($Id, [byte[]]$Keys) {
+    [void][SettingsMouse]::SetForegroundWindow([IntPtr]$window.Current.NativeWindowHandle)
+    $gear = By-Id "ChangeHotkey_$Id"
+    $gear.SetFocus()
+    Invoke-Control $gear
+    [void](Wait-Element {
+        if ((By-Id "Hotkey_$Id").Current.Name -like 'Press a shortcut*') { $true }
+    } "hotkey recorder $Id")
+    Send-Keys $Keys
+}
+function Hover-Control($Element) {
+    $rect = $Element.Current.BoundingRectangle
+    [void][SettingsMouse]::SetPhysicalCursorPos([int]($rect.X + $rect.Width / 2), [int]($rect.Y + $rect.Height / 2))
+    Start-Sleep -Milliseconds 110
+}
+function Find-Dialog($Name) {
+    Wait-Element {
+        $byProcess = Condition ([System.Windows.Automation.AutomationElement]::ProcessIdProperty) $AppId
+        foreach ($candidate in $root.FindAll($children, $byProcess)) {
+            if ($candidate.Current.Name -eq $Name) { return $candidate }
+            $dialog = Named $candidate $Name ([System.Windows.Automation.ControlType]::Window)
+            if ($dialog) { return $dialog }
+        }
+    } $Name
+}
+function Open-StampDialog {
+    Invoke-Control (By-Id 'AddCustomStamp')
+    Find-Dialog 'Custom stamp'
+}
+function Import-PngStamp {
+    $dialog = Open-StampDialog
+    Invoke-Control (Named $dialog 'Import PNG')
+    $chooser = Find-Dialog 'Import PNG'
+    $stampFile = (Resolve-Path -LiteralPath $StampPath).ProviderPath
+    [SettingsMouse]::SubmitFileName([IntPtr]$chooser.Current.NativeWindowHandle, $stampFile)
+    [void](Wait-Element { Named $window 'Stamp fixture badge' } 'imported PNG tool')
+}
 function Format($Name) {
     $option = Wait-Element { Named $window $Name ([System.Windows.Automation.ControlType]::RadioButton) } $Name
     $option.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
@@ -145,51 +215,84 @@ function Apply-Changes($Expected) {
 }
 
 switch ($Action) {
+    'StampOnly' {
+        Page 'Toolbar icons'
+        Import-PngStamp
+        Apply-Changes 'Applied'
+    }
     'Edit' {
         Page 'Capture'
         Set-Value 'ScreenshotFolder' $Folder
         Format 'JPEG'
-        Set-Value 'Quality' '24'
+        (Range-Value 'Quality').SetValue(24)
         Page 'Hotkeys'
-        Set-Value 'Hotkey_rectangle' 'Ctrl+Alt+PrintScreen'
-        Set-Value 'Hotkey_screenshot_manager' 'Ctrl+Shift+PrintScreen'
-        Set-Value 'Hotkey_save' 'F8'
+        Record-Hotkey 'rectangle' @(0x11, 0x12, 0x2C)
+        Record-Hotkey 'screenshot_manager' @(0x11, 0x10, 0x2C)
+        Record-Hotkey 'save' @(0x77)
+        Invoke-Control (By-Id 'ChangeHotkey_line_finish')
+        [void](Wait-Element {
+            if ((By-Id 'Hotkey_line_finish').Current.Name -like 'Click a mouse button*') { $true }
+        } 'mouse binding recorder')
+        Hover-Control (By-Id 'Hotkey_line_finish')
+        [SettingsMouse]::keybd_event(0x10, 0, 0, [UIntPtr]::Zero)
+        [SettingsMouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+        [SettingsMouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        [SettingsMouse]::keybd_event(0x10, 0, 2, [UIntPtr]::Zero)
         Page 'Appearance'
         Set-Value 'AnnotationFont' 'Arial'
-        Set-Value 'FontSize' '36'
-        Set-Value 'Colors' '#24e088, #ee5588'
+        (Range-Value 'FontSize').SetValue(36)
         Page 'Toolbar icons'
-        (By-Id 'Tool_freehand').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+        Invoke-Control (By-Id 'Tool_freehand')
+        Hover-Control (Named $window 'Palette color #123456')
+        [SettingsMouse]::mouse_event(8, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 45
+        [SettingsMouse]::mouse_event(16, 0, 0, 0, [UIntPtr]::Zero)
+        Hover-Control (By-Id 'Tool_arrow')
+        [SettingsMouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+        Hover-Control (By-Id 'Tool_line')
+        [SettingsMouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        $dialog = Open-StampDialog
+        $field = Named $dialog 'Stamp symbol'
+        $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue([string][char]0x25C6)
+        Invoke-Control (Named $dialog 'Add stamp')
+        [void](Wait-Element { Named $window ('Stamp ' + [char]0x25C6) } 'symbol tool')
+        Import-PngStamp
         Apply-Changes 'Applied'
     }
     'Invalid' {
         Page 'Hotkeys'
-        Set-Value 'Hotkey_screenshot_manager' 'Ctrl+Alt+PrintScreen'
+        Record-Hotkey 'screenshot_manager' @(0x11, 0x12, 0x2C)
         Apply-Changes '*different shortcuts*'
-        Set-Value 'Hotkey_screenshot_manager' 'Ctrl+Shift+PrintScreen'
+        Record-Hotkey 'screenshot_manager' @(0x11, 0x10, 0x2C)
     }
     'Read' {
         Page 'Capture'
-        if ((Get-Value 'ScreenshotFolder') -ne $Folder -or (Get-Value 'Quality') -ne '95') { throw 'Capture values after restart' }
+        if ((Get-Value 'ScreenshotFolder') -ne $Folder -or (Range-Value 'Quality').Current.Value -ne 95) { throw 'Capture values after restart' }
         Page 'Hotkeys'
-        if ((Get-Value 'Hotkey_rectangle') -ne 'Ctrl+Alt+PrintScreen' -or (Get-Value 'Hotkey_save') -ne 'F8') { throw 'Bindings after restart' }
+        if ((By-Id 'Hotkey_rectangle').Current.Name -ne 'Ctrl+Alt+PrintScreen' -or (By-Id 'Hotkey_save').Current.Name -ne 'F8') { throw 'Bindings after restart' }
         Page 'Appearance'
-        if ((Get-Value 'AnnotationFont') -ne 'Arial' -or (Get-Value 'FontSize') -ne '36' -or (Get-Value 'Colors') -ne '#24E088, #EE5588') {
+        if ((Get-Value 'AnnotationFont') -ne 'Arial' -or (Range-Value 'FontSize').Current.Value -ne 36) {
             throw 'Appearance values after restart'
         }
         Page 'Toolbar icons'
-        if ((By-Id 'Tool_freehand').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -ne 'Off') {
+        if ((By-Id 'Tool_freehand').Current.ItemStatus -ne 'Off') {
             throw 'Toolbar icon setting after restart'
         }
+        if ((By-Id 'Tool_arrow').Current.BoundingRectangle.X -ge (By-Id 'Tool_line').Current.BoundingRectangle.X) {
+            throw 'Toolbar icon order after restart'
+        }
+        if (-not (Named $window ('Stamp ' + [char]0x25C6))) { throw 'Missing custom stamp after restart' }
+        if (-not (Named $window 'Stamp fixture badge')) { throw 'Missing PNG stamp after restart' }
+        if (Named $window 'Palette color #123456') { throw 'Removed palette square returned' }
     }
     'HighQuality' {
         Page 'Capture'
-        Set-Value 'Quality' '95'
+        (Range-Value 'Quality').SetValue(95)
         Apply-Changes 'Applied'
     }
     'Other' {
         Page 'Hotkeys'
-        if ((Get-Value 'Hotkey_rectangle') -ne 'PrintScreen') { throw 'Second profile inherited the first profile binding' }
+        if ((By-Id 'Hotkey_rectangle').Current.Name -ne 'PrintScreen') { throw 'Second profile inherited the first profile binding' }
         Page 'Appearance'
         if ((Get-Value 'AnnotationFont') -ne 'Palatino Linotype') { throw 'Second profile inherited the first profile font' }
         Page 'Capture'
