@@ -65,6 +65,12 @@ internal partial class SettingsWindow : Window
         ApplySlot.Child = applyButton;
         closeButton = new GalleryButton("close", "Close", Close, 28);
         CloseSlot.Child = closeButton;
+        HeaderDragArea.MouseLeftButtonDown += (_, e) =>
+        {
+            if (Busy) return;
+            e.Handled = true;
+            DragMove();
+        };
 
         var capture = Page("Capture");
         folder = TextField("ScreenshotFolder", "Screenshot folder", settings.Folder);

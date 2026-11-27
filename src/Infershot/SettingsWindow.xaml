@@ -2,11 +2,8 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="InferShot Settings" SizeToContent="WidthAndHeight" MinHeight="240"
-        WindowStyle="None" WindowStartupLocation="CenterScreen" Background="{DynamicResource Shell}"
+        WindowStyle="None" ResizeMode="NoResize" WindowStartupLocation="CenterScreen" Background="{DynamicResource Shell}"
         Foreground="{DynamicResource Ink}" FontFamily="Palatino Linotype" FontSize="14" UseLayoutRounding="True">
-    <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="34" ResizeBorderThickness="5" GlassFrameThickness="0" CornerRadius="0"/>
-    </WindowChrome.WindowChrome>
     <Window.Resources>
         <SolidColorBrush x:Key="Shell" Color="#171A21"/>
         <SolidColorBrush x:Key="Surface" Color="#222630"/>
@@ -218,8 +215,8 @@
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
-            <Border x:Name="CloseSlot" HorizontalAlignment="Right" VerticalAlignment="Center"
-                    WindowChrome.IsHitTestVisibleInChrome="True"/>
+            <Border x:Name="HeaderDragArea" Background="Transparent" Margin="0,0,28,0"/>
+            <Border x:Name="CloseSlot" HorizontalAlignment="Right" VerticalAlignment="Center"/>
             <TabControl x:Name="Pages" Grid.Row="1" Background="Transparent" BorderThickness="0">
                 <TabControl.Template>
                     <ControlTemplate TargetType="TabControl">
