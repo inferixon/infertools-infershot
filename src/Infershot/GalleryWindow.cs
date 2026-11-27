@@ -17,6 +17,7 @@ internal sealed class GalleryWindow : Window
     private static readonly Brush Edge = GalleryButton.Brush("#505967");
     private static readonly Brush SelectedEdge = GalleryButton.Brush("#9cbad4");
     private static readonly Brush Muted = GalleryButton.Brush("#9ca8b8");
+    private const int BodyChromeHeight = 86;
     // The tile border indicates selection. WPF's focus visual handles keyboard navigation.
     private static readonly ControlTemplate TileSkin = GalleryButton.ButtonSkin();
 
@@ -28,7 +29,6 @@ internal sealed class GalleryWindow : Window
     private readonly StackPanel layout = new();
     private readonly ContentControl cards = new();
     private readonly StackPanel pagination;
-    private readonly GalleryButton close;
     private readonly GalleryButton selectAll;
     private readonly GalleryButton viewMode;
     private readonly GalleryButton copySheet;
@@ -45,8 +45,10 @@ internal sealed class GalleryWindow : Window
     private bool ready;
     private string? status;
 
-    public static int TileSize(Int32Rect area) => Math.Max(1, Math.Min(336, Math.Min(area.Width - 56, area.Height - 112)));
+    public static int TileSize(Int32Rect area, int headerPixels = WindowBrand.HeaderHeight) =>
+        Math.Max(1, Math.Min(336, Math.Min(area.Width - 56, area.Height - BodyChromeHeight - headerPixels)));
     public bool Busy { get; private set; }
+    private int HeaderPixels => (int)Math.Ceiling(WindowBrand.HeaderHeight * VisualTreeHelper.GetDpi(this).DpiScaleY);
 
     public GalleryWindow(CaptureSettings settings, string configPath, Int32Rect workArea, GalleryScan scan,
         HashSet<string> selected, Action<string> trace)
@@ -68,14 +70,16 @@ internal sealed class GalleryWindow : Window
         ShowInTaskbar = false;
         Topmost = true;
         Background = Shell;
-        Content = layout;
+        FontFamily = UiTypography.Font;
+        var windowContent = new DockPanel();
+        Content = windowContent;
 
-        close = new GalleryButton("close", "Close", Close, 24)
-        {
-            HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 2, 0)
-        };
-        var header = new Grid { Height = 26, Background = Brushes.Transparent };
-        var heading = WindowBrand.Header("Screenshot Manager", GalleryButton.Brush("#eef2f7"));
+        var close = WindowBrand.CreateCloseButton(this);
+        close.HorizontalAlignment = HorizontalAlignment.Right;
+        close.VerticalAlignment = VerticalAlignment.Center;
+        close.Margin = new Thickness(0, 0, 2, 0);
+        var header = new Grid { Background = Brushes.Transparent };
+        var heading = WindowBrand.Header(WindowBrand.ManagerTitle, GalleryButton.Brush("#eef2f7"));
         heading.Margin = new Thickness(8, 0, 30, 0);
         header.Children.Add(heading);
         header.Children.Add(close);
@@ -97,11 +101,9 @@ internal sealed class GalleryWindow : Window
         header.MouseMove += (_, _) => MoveHeader();
         header.MouseLeftButtonUp += (_, _) => { MoveHeader(); header.ReleaseMouseCapture(); };
         header.LostMouseCapture += (_, _) => dragOffset = null;
-        layout.Children.Add(header);
-        MouseEnter += (_, _) => UpdateClose();
-        MouseLeave += (_, _) => UpdateClose();
-        close.IsKeyboardFocusWithinChanged += (_, _) => UpdateClose();
-        UpdateClose();
+        DockPanel.SetDock(header, Dock.Top);
+        windowContent.Children.Add(header);
+        windowContent.Children.Add(layout);
 
         cards.Margin = new Thickness(8, 0, 8, 8);
         layout.Children.Add(cards);
@@ -137,13 +139,18 @@ internal sealed class GalleryWindow : Window
         {
             ready = true;
             ApplyPixelScale();
+            RefreshItems();
             Center();
             if (!Activate()) Native.FocusWindow(new WindowInteropHelper(this).Handle);
             trace($"gallery shown {scan.Items.Count}");
         };
         SizeChanged += (_, _) => { if (ready) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, Center); };
         ContentRendered += (_, _) => Center();
-        DpiChanged += (_, _) => Dispatcher.BeginInvoke(ApplyPixelScale);
+        DpiChanged += (_, _) => Dispatcher.BeginInvoke(() =>
+        {
+            ApplyPixelScale();
+            RefreshItems();
+        });
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key != Key.Escape || Busy) return;
@@ -175,13 +182,6 @@ internal sealed class GalleryWindow : Window
             Native.SetWindowPos(hwnd, 0, x, y, 0, 0, 0x0015);
     }
 
-    private void UpdateClose()
-    {
-        var show = IsMouseOver || close.IsKeyboardFocusWithin;
-        close.Opacity = show ? 1 : 0;
-        close.IsHitTestVisible = show;
-    }
-
     private static GalleryButton Add(Panel parent, string icon, string name, Action action, int gap = 3)
     {
         var button = new GalleryButton(icon, name, action) { Margin = new Thickness(gap, 0, 3, 0) };
@@ -193,9 +193,9 @@ internal sealed class GalleryWindow : Window
     {
         selected.IntersectWith(scan.Items.Select(item => item.File.Path));
         visible = scan.Items.Where(item => filters.Includes(item.File.IsSheet)).ToArray();
-        var size = TileSize(workArea);
+        var size = TileSize(workArea, HeaderPixels);
         var columns = Math.Max(1, Math.Min(Math.Min(visible.Length, 6), (workArea.Width - 48) / (size + 8)));
-        var rows = Math.Max(1, (workArea.Height - 112) / (size + 8));
+        var rows = Math.Max(1, (workArea.Height - BodyChromeHeight - HeaderPixels) / (size + 8));
         var pageSize = columns * rows;
         var pages = Math.Max(1, (visible.Length + pageSize - 1) / pageSize);
         page = Math.Clamp(page, 0, pages - 1);
@@ -206,7 +206,7 @@ internal sealed class GalleryWindow : Window
         {
             cards.Content = new TextBlock
             {
-                Text = "No images match the active filters.", Foreground = Muted, FontFamily = settings.Font,
+                Text = "No images match the active filters.", Foreground = Muted,
                 FontSize = 14, Margin = new Thickness(8, 20, 8, 20)
             };
         }
@@ -318,7 +318,7 @@ internal sealed class GalleryWindow : Window
         trash.IsEnabled = !Busy && visible.Length > 0 &&
             GalleryStorage.DeleteTargets(visible, selected, scan.Generated, filters).Length > 0;
         trash.SetIcon("trash", count > 0 && !all ? "Delete selected images" : "Delete all captures matching filters");
-        Title = "Infershot – screenshot manager – " + (message ?? $"{count} selected / {visible.Length} captures");
+        Title = $"{WindowBrand.ManagerTitle} – " + (message ?? $"{count} selected / {visible.Length} captures");
     }
 
     private void SetCopied(bool copied)
@@ -410,7 +410,8 @@ internal sealed class GalleryWindow : Window
 
     private async Task ReloadItems()
     {
-        scan = await Task.Run(() => GalleryStorage.Read(settings, Math.Max(1, TileSize(workArea) - 4)));
+        var size = TileSize(workArea, HeaderPixels);
+        scan = await Task.Run(() => GalleryStorage.Read(settings, Math.Max(1, size - 4)));
         RefreshItems();
     }
 

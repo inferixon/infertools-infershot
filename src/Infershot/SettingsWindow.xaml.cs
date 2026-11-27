@@ -50,6 +50,8 @@ internal partial class SettingsWindow : Window
         this.path = path;
         this.applied = applied;
         InitializeComponent();
+        Title = WindowBrand.SettingsTitle;
+        FontFamily = UiTypography.Font;
         MaxHeight = Math.Max(MinHeight, SystemParameters.WorkArea.Height - 30);
         if (SystemParameters.HighContrast)
         {
@@ -63,9 +65,9 @@ internal partial class SettingsWindow : Window
         applyButton = new GalleryButton("apply", "Apply", Apply, 32) { IsEnabled = false };
         AutomationProperties.SetAutomationId(applyButton, "ApplyButton");
         ApplySlot.Child = applyButton;
-        closeButton = new GalleryButton("close", "Close", Close, 28);
+        closeButton = WindowBrand.CreateCloseButton(this);
         CloseSlot.Child = closeButton;
-        HeaderDragArea.Child = WindowBrand.Header("Settings", (Brush)FindResource("Ink"));
+        HeaderDragArea.Child = WindowBrand.Header(Title, (Brush)FindResource("Ink"));
         HeaderDragArea.MouseLeftButtonDown += (_, e) =>
         {
             if (Busy) return;

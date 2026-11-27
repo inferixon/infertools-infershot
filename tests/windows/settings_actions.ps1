@@ -46,7 +46,7 @@ function Find-Settings {
     Wait-Element {
         $byProcess = Condition ([System.Windows.Automation.AutomationElement]::ProcessIdProperty) $AppId
         foreach ($candidate in $root.FindAll($children, $byProcess)) {
-            if ($candidate.Current.Name -eq 'InferShot Settings' -and -not $candidate.Current.IsOffscreen) {
+            if ($candidate.Current.Name -eq ("InferShot " + [char]0x2022 + " Settings") -and -not $candidate.Current.IsOffscreen) {
                 return $candidate
             }
         }
@@ -199,7 +199,7 @@ function Find-Dialog($Name) {
 }
 function Open-StampDialog {
     Invoke-Control (By-Id 'AddCustomStamp')
-    Find-Dialog 'Custom stamp'
+    Find-Dialog ("InferShot " + [char]0x2022 + " Custom Stamp")
 }
 function Import-PngStamp {
     $dialog = Open-StampDialog

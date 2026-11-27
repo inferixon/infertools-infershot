@@ -1,9 +1,9 @@
 <Window x:Class="Infershot.SettingsWindow" x:ClassModifier="internal"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="InferShot Settings" SizeToContent="WidthAndHeight" MinHeight="240"
+        SizeToContent="WidthAndHeight" MinHeight="240"
         WindowStyle="None" ResizeMode="NoResize" WindowStartupLocation="CenterScreen" Background="{DynamicResource Shell}"
-        Foreground="{DynamicResource Ink}" FontFamily="Palatino Linotype" FontSize="14" UseLayoutRounding="True">
+        Foreground="{DynamicResource Ink}" FontSize="14" UseLayoutRounding="True">
     <Window.Resources>
         <SolidColorBrush x:Key="Shell" Color="#171A21"/>
         <SolidColorBrush x:Key="Surface" Color="#222630"/>
@@ -211,7 +211,7 @@
     <Border x:Name="SettingsFrame" BorderBrush="{DynamicResource Chrome}" BorderThickness="1">
         <Grid Margin="14,0,14,10">
             <Grid.RowDefinitions>
-                <RowDefinition Height="34"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>

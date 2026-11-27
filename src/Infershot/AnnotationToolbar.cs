@@ -235,7 +235,7 @@ internal sealed class AnnotationToolbar : Canvas
                 }
                 var text = new FormattedText(entry.Symbol ?? (tool == Tool.Text ? "T" : "?"),
                     System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                    new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal),
+                    new Typeface(UiTypography.Font, FontStyles.Normal, FontWeights.Bold, FontStretches.Normal),
                     22, IconInk, 1);
                 drawing.DrawText(text, center - new Vector(text.Width / 2, text.Height / 2));
                 break;

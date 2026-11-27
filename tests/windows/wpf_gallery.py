@@ -16,7 +16,7 @@ from wpf_parity import ROOT, U, chord, drag, focus_test_window, main, pixel_at, 
 sys.path.insert(0, str(ROOT))
 from qa_core import sheet_layout
 
-PREFIX = "Infershot – screenshot manager – "
+PREFIX = "InferShot • Screenshot Manager – "
 U.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 
 
@@ -48,6 +48,7 @@ def rgb_at(point):
 
 def exercise(name, at, open_capture, capture_visible, focus_capture, folder, config, *, pid):
     wpf = name == "wpf"
+    prefix = PREFIX if wpf else "Infershot – screenshot manager – "
     screens = folder / "screens"
     screens.mkdir()
     raw = json.loads(config.read_text(encoding="utf-8"))
@@ -82,7 +83,7 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
     write()
 
     def manager_window():
-        return find_window(pid, lambda text: text.startswith(PREFIX))
+        return find_window(pid, lambda text: text.startswith(prefix))
 
     def open_manager():
         assert U.SetCursorPos(*at(420, 280))
@@ -93,7 +94,7 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
         return handle
 
     def stats(value):
-        wait_for(lambda: title(window) == PREFIX + value, f"{name} {value} (current: {title(window)})")
+        wait_for(lambda: title(window) == prefix + value, f"{name} {value} (current: {title(window)})")
         time.sleep(.08)
 
     def rect():
@@ -110,15 +111,20 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
         drag(point)
         return point
 
+    def header_delta():
+        return round(34 * U.GetDpiForWindow(window) / 96) - 26 if wpf else 0
+
     def tile(index):
         left, top, _, _ = rect()
-        return left + 180 + index * 344, top + 198
+        return left + 180 + index * 344, top + 198 + header_delta()
 
     def close_manager(hover=False):
         if hover:
             _, top, right, _ = rect()
-            assert U.SetCursorPos(right - 14, top + 12)
-            drag((right - 14, top + 12))
+            scale = U.GetDpiForWindow(window) / 96 if wpf else 1
+            button = (right - round(16 * scale), top + round(17 * scale)) if wpf else (right - 14, top + 12)
+            assert U.SetCursorPos(*button)
+            drag(button)
         else:
             focus_test_window(window)
             chord(0x1B)
@@ -159,13 +165,13 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
 
     # A thumbnail hover exposes individual copy without changing selection.
     left, top, _, _ = rect()
-    drag((left + 313, top + 41))
+    drag((left + 313, top + 41 + header_delta()))
     copied_one = clipboard((160, 90))
     assert copied_one.getpixel((10, 10)) == first_color, name
     drag(tile(0))
     if name == "wpf":
         stats("1 selected / 3 captures")
-        edge = lambda: (tile(0)[0], rect()[1] + 30)
+        edge = lambda: (tile(0)[0], rect()[1] + 30 + header_delta())
         wait_for(lambda: rgb_near(edge(), (156, 186, 212)), "selected tile shows the blue border after a click")
         drag(tile(0))
         stats("0 selected / 3 captures")
@@ -232,11 +238,11 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
         stats("1 selected / 3 captures")
         action(3)
         new_sheet_in_sheets_view = screens / "ScreenSheet-005.png"
-        wait_for(lambda: title(window).startswith(PREFIX + "Saved ScreenSheet-005.png. Copied sheet"),
+        wait_for(lambda: title(window).startswith(prefix + "Saved ScreenSheet-005.png. Copied sheet"),
                  "new sheet saved from the sheets view")
         assert new_sheet_in_sheets_view.exists()
         left, top, _, _ = rect()
-        drag((left + 332, top + 46))
+        drag((left + 332, top + 46 + header_delta()))
         wait_for(lambda: not new_sheet_in_sheets_view.exists(), "new sheet immediately appears at the front")
         stats("1 selected / 3 captures")
         drag(tile(0))
@@ -275,7 +281,7 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
         action(2)
         stats("0 selected / 3 captures")
     left, top, _, _ = rect()
-    drag((left + 336, top + 41))  # Newest sheet, per-tile delete.
+    drag((left + 336, top + 41 + header_delta()))  # Newest sheet, per-tile delete.
     wait_for(lambda: not new_sheet.exists(), f"{name} single-thumbnail delete")
     stats("0 selected / 2 captures")
     action(0)

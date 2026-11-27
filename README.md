@@ -9,6 +9,9 @@ and adds colored annotations before saving a selected region.
 The C#/WPF build runs on Windows 11. The self-contained x64 package includes
 the .NET Desktop Runtime. Open Settings from the tray icon or Start menu.
 
+The interface bundles [Orbitron](https://github.com/google/fonts/tree/main/ofl/orbitron)
+under the [SIL Open Font License](src/Infershot/Fonts/OFL-Orbitron.txt).
+
 To build the installer, use the .NET SDK pinned in `global.json` and
 [Inno Setup 6.7.4](https://jrsoftware.org/inno-setup/downloads). Choose a new
 output directory and point the build script to the Inno Setup compiler.

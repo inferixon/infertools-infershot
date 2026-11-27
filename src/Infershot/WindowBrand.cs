@@ -9,6 +9,10 @@ namespace Infershot;
 
 internal static class WindowBrand
 {
+    internal const int HeaderHeight = 34;
+    internal const string SettingsTitle = "InferShot • Settings";
+    internal const string ManagerTitle = "InferShot • Screenshot Manager";
+    private const int CloseSize = 28;
     private static BitmapSource? mark;
 
     internal static Stream OpenIcon() =>
@@ -17,7 +21,7 @@ internal static class WindowBrand
 
     internal static FrameworkElement Header(string title, Brush ink)
     {
-        var row = new DockPanel { VerticalAlignment = VerticalAlignment.Center };
+        var row = new DockPanel { Height = HeaderHeight, VerticalAlignment = VerticalAlignment.Center };
         var icon = new Image
         {
             Source = mark ??= LoadMark(), Width = 20, Height = 20,
@@ -27,12 +31,28 @@ internal static class WindowBrand
         var heading = new TextBlock
         {
             Text = title, Foreground = ink, FontSize = 14, FontWeight = FontWeights.SemiBold,
-            FontFamily = new FontFamily("Science Gothic, Palatino Linotype"),
+            FontFamily = UiTypography.Font,
             TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center
         };
         AutomationProperties.SetAutomationId(heading, "WindowHeading");
         row.Children.Add(heading);
         return row;
+    }
+
+    internal static GalleryButton CreateCloseButton(Window window)
+    {
+        var button = new GalleryButton("close", "Close", window.Close, CloseSize);
+        void Reveal()
+        {
+            var visible = window.IsMouseOver || button.IsKeyboardFocusWithin;
+            button.Opacity = visible ? 1 : 0;
+            button.IsHitTestVisible = visible;
+        }
+        window.MouseEnter += (_, _) => Reveal();
+        window.MouseLeave += (_, _) => Reveal();
+        button.IsKeyboardFocusWithinChanged += (_, _) => Reveal();
+        Reveal();
+        return button;
     }
 
     private static BitmapSource LoadMark()

@@ -128,14 +128,13 @@ internal partial class SettingsWindow
     {
         var dialog = new Window
         {
-            Owner = this, Title = "Custom stamp", WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Owner = this, Title = "InferShot • Custom Stamp", WindowStartupLocation = WindowStartupLocation.CenterOwner,
             SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
             Background = (Brush)FindResource("Shell"), Foreground = Foreground, FontFamily = FontFamily, FontSize = FontSize
         };
         var panel = new StackPanel { Width = 244, Margin = new Thickness(14) };
         var symbol = TextField("StampSymbol", "Stamp symbol", "");
         symbol.MaxLength = 32;
-        symbol.FontFamily = new FontFamily("Segoe UI");
         foreach (var key in new[] { "Surface", "Ink", "Chrome", "Accent" })
             dialog.Resources[key] = FindResource(key);
         symbol.Style = (Style)FindResource(typeof(TextBox));

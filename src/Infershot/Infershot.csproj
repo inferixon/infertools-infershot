@@ -12,6 +12,8 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="$(ApplicationIcon)" LogicalName="Infershot.AppIcon" />
+    <Resource Include="Fonts/Orbitron.ttf" />
+    <None Update="Fonts/OFL-Orbitron.txt" CopyToPublishDirectory="PreserveNewest" />
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
   </ItemGroup>

@@ -222,7 +222,7 @@ internal sealed class Program : Application
         catch (Exception error)
         {
             Trace(error.ToString());
-            MessageBox.Show(error.Message, "Screenshot manager", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(error.Message, WindowBrand.ManagerTitle, MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally { opening = false; }
     }
@@ -250,7 +250,7 @@ internal sealed class Program : Application
         catch (Exception error)
         {
             Trace($"settings failed: {error.Message}");
-            MessageBox.Show(error.Message, "InferShot Settings", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(error.Message, WindowBrand.SettingsTitle, MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
