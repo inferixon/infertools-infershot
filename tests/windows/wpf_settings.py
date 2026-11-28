@@ -15,6 +15,7 @@ from pathlib import Path
 from PIL import Image
 from wpf_gallery import PREFIX, find_window, title
 from wpf_parity import U, chord, drag, file_contains, focus_test_window, pixel_at, unicode_text, wait_for, window_state
+from wpf_parity import capture_worker_pid
 
 SETUP_ACTIONS = Path(__file__).with_name("settings_actions.ps1")
 
@@ -100,11 +101,12 @@ def exercise(executable, work, fixture):
     def at(dx, dy):
         return x + dx, y + dy
 
-    def capture(process, number, with_text=False):
+    def capture(process, number, *, with_text=False, active_trace=trace):
         fixture.focus_force()
         fixture.update()
         chord(0x11, 0x12, 0x2C)
-        window = wait_for(lambda: find_window(process.pid, lambda t: t == "InferShot Capture"), "new capture shortcut")
+        window = wait_for(lambda: find_window(capture_worker_pid(active_trace, process.pid),
+                                              lambda t: t == "InferShot Capture"), "new capture shortcut")
         focus_test_window(window)
         wait_for(lambda: U.GetForegroundWindow() == window and
                  12 <= (pixel_at(*at(10, 10)) & 255) <= 23, "capture visible")
@@ -117,7 +119,7 @@ def exercise(executable, work, fixture):
             drag(at(125, 164))
             unicode_text("QA")
             chord(0x11, 0x0D)
-            wait_for(lambda: file_contains(trace, "px, Arial"), "configured text renderer")
+            wait_for(lambda: file_contains(active_trace, "px, Arial"), "configured text renderer")
             drag(at(50 + 8 * 42 + 17, 90 - 25))
             wait_for(lambda: file_contains(trace, "toolbar tool=CustomStamp"), "custom stamp tool")
             drag(at(260, 210))
@@ -184,9 +186,10 @@ def exercise(executable, work, fixture):
         assert file_contains(trace, "settings applied") and process.poll() is None
         print("PASS tray menu, live folder/format/quality/shortcuts, font/palette/toolbar, invalid save", flush=True)
 
-    with running(executable, first, work / "restart.log", setup=True) as process:
+    restart_trace = work / "restart.log"
+    with running(executable, first, restart_trace, setup=True) as process:
         settings(process, "Read", dest)
-        capture(process, 3)
+        capture(process, 3, active_trace=restart_trace)
         print("PASS persisted UI and hotkeys after process restart", flush=True)
 
     first_bytes = config_a.read_bytes()

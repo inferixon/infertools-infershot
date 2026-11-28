@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -14,11 +15,12 @@ internal sealed class Program : Application
     private nint hook;
     private bool swallowing;
     private bool opening;
-    private SelectionWindow? overlay;
+    private CaptureWorker? overlay;
     private GalleryWindow? gallery;
     private SettingsWindow? setup;
     private TrayIcon? tray;
     private bool showSettingsOnStartup;
+    private long? captureStarted;
     private readonly HashSet<string> gallerySelection = new(StringComparer.OrdinalIgnoreCase);
     private string configPath = CaptureSettings.DefaultPath;
     private string? tracePath;
@@ -38,6 +40,11 @@ internal sealed class Program : Application
         try
         {
             app.Configure(args);
+            if (app.captureStarted.HasValue)
+            {
+                app.Run();
+                return;
+            }
             using var instance = new Mutex(true, @"Local\InferShot.Wpf", out var first);
             if (!first)
             {
@@ -65,9 +72,11 @@ internal sealed class Program : Application
                 case "--config": configPath = Path.GetFullPath(args[++i]); break;
                 case "--hotkey": shortcut = Shortcut.Parse(args[++i]); break;
                 case "--trace": tracePath = Path.GetFullPath(args[++i]); break;
+                case "--capture-worker": captureStarted = long.Parse(args[++i], CultureInfo.InvariantCulture); break;
                 default: throw new ArgumentException($"Unknown argument {args[i]}.");
             }
         }
+        if (captureStarted.HasValue) return;
         var settings = CaptureSettings.Load(configPath);
         var capture = shortcut ?? settings.Capture;
         if (capture.Key != Key.PrintScreen)
@@ -79,6 +88,11 @@ internal sealed class Program : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (captureStarted is { } started)
+        {
+            Dispatcher.BeginInvoke(() => RunCaptureWorker(started));
+            return;
+        }
         hook = Native.SetWindowsHookEx(13, hookCallback, Native.GetModuleHandle(0), 0);
         if (hook == 0) throw new Win32Exception();
         tray = new TrayIcon(OpenSettings, () => { if (setup?.Busy != true) Shutdown(); }, Trace);
@@ -89,6 +103,7 @@ internal sealed class Program : Application
     protected override void OnExit(ExitEventArgs e)
     {
         if (hook != 0) Native.UnhookWindowsHookEx(hook);
+        overlay?.Dispose();
         tray?.Dispose();
         base.OnExit(e);
     }
@@ -118,7 +133,8 @@ internal sealed class Program : Application
             {
                 swallowing = true;
                 var manager = modifiers == galleryModifiers;
-                if (!opening && (manager || overlay is null) && gallery?.Busy != true && setup?.Busy != true)
+                if (!opening && (manager || overlay?.IsRunning != true) &&
+                    gallery?.Busy != true && setup?.Busy != true)
                 {
                     opening = true;
                     var started = Stopwatch.GetTimestamp();
@@ -152,20 +168,10 @@ internal sealed class Program : Application
             var hideWindow = gallery is not null || setup?.IsVisible == true;
             gallery?.Close();
             setup?.Hide();
-            var (settings, desktop) = await Task.Run(() =>
-            {
-                var config = CaptureSettings.Load(configPath);
-                if (hideWindow) Native.DwmFlush();
-                return (config, DesktopCapture.Grab());
-            });
-            Trace($"snapshot {desktop.Bounds} {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F1} ms");
-            var window = new SelectionWindow(desktop, settings, Trace);
-            overlay = window;
-            window.Closed += (_, _) => overlay = null;
-            window.ContentRendered += (_, _) =>
-                Trace($"overlay {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F1} ms");
-            try { window.Show(); }
-            catch { overlay = null; throw; }
+            overlay?.Dispose();
+            overlay = null;
+            if (hideWindow) await Task.Run(() => Native.DwmFlush());
+            overlay = await CaptureWorker.StartAsync(configPath, tracePath, started);
         }
         catch (Exception error)
         {
@@ -173,6 +179,40 @@ internal sealed class Program : Application
             MessageBox.Show(error.Message, "InferShot", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally { opening = false; }
+    }
+
+    private async void RunCaptureWorker(long started)
+    {
+        try
+        {
+            var (settings, desktop) = await Task.Run(() =>
+            {
+                var config = CaptureSettings.Load(configPath);
+                return (config, DesktopCapture.Grab());
+            });
+            Trace($"capture worker {Environment.ProcessId}");
+            Trace($"snapshot {desktop.Bounds} {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F1} ms");
+            var window = new SelectionWindow(desktop, settings, Trace);
+            window.Closed += (_, _) => Shutdown();
+            window.ContentRendered += (_, _) =>
+                Trace($"overlay {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F1} ms");
+            window.Show();
+            Console.WriteLine("ready");
+            while (await Task.Run(Console.ReadLine) is { } command)
+            {
+                if (command == "hide")
+                {
+                    window.Hide();
+                    Console.WriteLine("hidden");
+                }
+                else if (command == "resume") window.Resume();
+            }
+        }
+        catch (Exception error)
+        {
+            Trace(error.ToString());
+        }
+        finally { Shutdown(); }
     }
 
     private async void OpenGallery()
@@ -197,8 +237,9 @@ internal sealed class Program : Application
                 Trace("gallery empty");
                 return;
             }
-            var suspended = overlay;
             var window = new GalleryWindow(settings, configPath, area, scan, gallerySelection, Trace);
+            var suspended = overlay?.IsRunning == true ? overlay : null;
+            if (suspended is not null && !await suspended.HideAsync()) suspended = null;
             gallery = window;
             window.Closed += (_, _) =>
             {
@@ -210,7 +251,6 @@ internal sealed class Program : Application
                     });
             };
             setup?.Hide();
-            suspended?.Hide();
             try { window.Show(); }
             catch
             {
@@ -242,7 +282,7 @@ internal sealed class Program : Application
                 setup = window;
                 window.Closed += (_, _) => setup = null;
             }
-            setup.Topmost = overlay is not null || gallery is not null;
+            setup.Topmost = overlay?.IsRunning == true || gallery is not null;
             setup.Show();
             if (!setup.Activate())
                 Native.FocusWindow(new System.Windows.Interop.WindowInteropHelper(setup).Handle);

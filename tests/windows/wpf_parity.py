@@ -31,6 +31,10 @@ K = ctypes.windll.kernel32
 K.GlobalLock.argtypes = [wintypes.HGLOBAL]
 K.GlobalLock.restype = ctypes.c_void_p
 K.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+K.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+K.OpenProcess.restype = wintypes.HANDLE
+K.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+K.CloseHandle.argtypes = [wintypes.HANDLE]
 
 SHORTCUT = (0x2C,)
 BACK = (32, 48, 64)
@@ -129,6 +133,19 @@ def foreground_state():
 def foreground(pid, desktop):
     return foreground_state() == (pid, desktop)
 
+def capture_worker_pid(trace, tray_pid):
+    workers = re.findall(r" capture worker (\d+)$", trace.read_text(encoding="utf-8"), re.MULTILINE)
+    return int(workers[-1]) if workers else tray_pid
+
+def worker_exited(pid):
+    handle = K.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+    if not handle:
+        return True
+    try:
+        return K.WaitForSingleObject(handle, 0) == 0
+    finally:
+        K.CloseHandle(handle)
+
 def capture_window(pid, desktop):
     result = None
 
@@ -210,9 +227,15 @@ def run_case(name, executable, work, fixture, exercise=None):
             return menu_x + x, menu_y + y
 
         overlay = None
+        capture_pid = child.pid
+
+        def capture_closed():
+            if capture_pid != child.pid:
+                return worker_exited(capture_pid)
+            return not foreground(child.pid, desktop)
 
         def open_capture():
-            nonlocal overlay
+            nonlocal overlay, capture_pid
             overlay = None
             fixture.focus_force()
             fixture.update()
@@ -220,16 +243,17 @@ def run_case(name, executable, work, fixture, exercise=None):
             chord(*SHORTCUT)
             try:
                 def visible():
-                    nonlocal overlay
+                    nonlocal overlay, capture_pid
+                    capture_pid = capture_worker_pid(trace, child.pid) if name == "wpf" else child.pid
                     if exercise is not None:
-                        overlay = capture_window(child.pid, desktop)
+                        overlay = capture_window(capture_pid, desktop)
                         if overlay:
                             focus_test_window(overlay)
                     pixel = pixel_at(*at(12, 12))
-                    return foreground(child.pid, desktop) and 10 <= (pixel & 255) <= 24
+                    return foreground(capture_pid, desktop) and 10 <= (pixel & 255) <= 24
                 wait_for(visible, f"{name} overlay ({desktop})")
             except AssertionError as error:
-                raise AssertionError(f"{error}; expected PID {child.pid}, foreground {foreground_state()}") from error
+                raise AssertionError(f"{error}; expected PID {capture_pid}, foreground {foreground_state()}") from error
             return (time.perf_counter() - started) * 1000
 
         if exercise is not None:
@@ -248,7 +272,7 @@ def run_case(name, executable, work, fixture, exercise=None):
         for i in range(3):
             overlay_times.append(open_capture())
             chord(0x1B)
-            wait_for(lambda: not foreground(child.pid, desktop), f"{name} Esc closes")
+            wait_for(capture_closed, f"{name} Esc closes and releases the capture process")
 
         overlay_times.append(open_capture())
         drag(at(755, 535), at(42, 87))  # Reverse drag.
@@ -286,7 +310,7 @@ def run_case(name, executable, work, fixture, exercise=None):
         chord(0x0D)
         output = folder / "ScreenShot-001.png"
         wait_for(output.exists, f"{name} PNG")
-        wait_for(lambda: not foreground(child.pid, desktop), f"{name} closes after save")
+        wait_for(capture_closed, f"{name} closes after save")
         saved = Image.open(output).convert("RGB")
         assert saved.size == (763, 448), (name, saved.size)
         assert saved.getpixel((20, 100)) == BACK, (name, saved.getpixel((20, 100)))
@@ -340,7 +364,7 @@ def run_case(name, executable, work, fixture, exercise=None):
         chord(0x0D)
         jpg = folder / "ScreenShot-001.jpg"
         wait_for(jpg.exists, f"{name} JPEG")
-        wait_for(lambda: not foreground(child.pid, desktop), f"{name} JPEG closes")
+        wait_for(capture_closed, f"{name} JPEG closes")
         with Image.open(jpg) as image:
             assert image.size == (713, 448) and red_bounds(image) is None, f"{name}: cancel pending text"
         assert ImageChops.difference(saved, wait_for(clipboard_image, "clipboard retained")).getbbox() is None

@@ -15,7 +15,7 @@ internal sealed class AnnotationToolbar : Canvas
     private static readonly Brush BorderInk = Brush("#70465b70");
     private static readonly Brush ButtonFill = Brush("#25111827");
     private static readonly Brush SelectedFill = Brush("#4024364a");
-    private static readonly ControlTemplate Template = CreateTemplate();
+    private static ControlTemplate? buttonTemplate;
     private static readonly Effect HoverGlow = CreateGlow();
     internal static IReadOnlyList<ToolbarTool> BuiltInTools { get; } =
     [
@@ -140,7 +140,7 @@ internal sealed class AnnotationToolbar : Canvas
         var button = new Button
         {
             Width = ButtonSize, Height = ButtonSize, Cursor = Cursors.Hand,
-            BorderThickness = new Thickness(1), Content = icon, Template = Template,
+            BorderThickness = new Thickness(1), Content = icon, Template = buttonTemplate ??= CreateTemplate(),
             Padding = new Thickness(0)
         };
         SetButtonAppearance(button, false);
