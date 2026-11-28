@@ -16,7 +16,7 @@ from pathlib import Path
 from PIL import Image
 from wpf_gallery import PREFIX, find_window, title
 from wpf_parity import U, chord, drag, file_contains, focus_test_window, pixel_at, unicode_text, wait_for, window_state
-from wpf_parity import capture_worker_pid
+from wpf_parity import capture_worker_pid, stop_tray
 
 SETUP_ACTIONS = Path(__file__).with_name("settings_actions.ps1")
 
@@ -55,16 +55,7 @@ def running(executable, profile, trace, setup=False):
         wait_for(lambda: file_contains(trace, "ready"), "process started")
         yield process
     finally:
-        U.FindWindowW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p]
-        U.FindWindowW.restype = ctypes.c_void_p
-        tray = U.FindWindowW(None, "InferShot Tray")
-        if tray and window_state(tray)[0] == process.pid and process.poll() is None:
-            U.PostMessageW(ctypes.c_void_p(tray), 0x0010, 0, 0)
-        try:
-            process.wait(timeout=3)
-        except subprocess.TimeoutExpired:
-            process.terminate()
-            process.wait(timeout=8)
+        stop_tray(process)
 
 
 def note_bitmap(image):

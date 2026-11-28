@@ -20,6 +20,9 @@ U.GetForegroundWindow.restype = wintypes.HWND
 U.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
 U.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
 U.IsWindowVisible.argtypes = [wintypes.HWND]
+U.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+U.FindWindowW.restype = wintypes.HWND
+U.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
 U.SetForegroundWindow.argtypes = [wintypes.HWND]
 U.GetDC.restype = wintypes.HDC
 U.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
@@ -128,6 +131,18 @@ def window_state(hwnd):
 
 def foreground_state():
     return window_state(U.GetForegroundWindow())
+
+def stop_tray(process):
+    if process.poll() is not None:
+        return
+    tray = U.FindWindowW(None, "InferShot Tray")
+    if tray and window_state(tray)[0] == process.pid:
+        U.PostMessageW(tray, 0x0010, 0, 0)
+    try:
+        process.wait(timeout=8)
+    except subprocess.TimeoutExpired:
+        process.terminate()
+        process.wait(timeout=15)
 
 def foreground(pid, desktop):
     return foreground_state() == (pid, desktop)
@@ -357,8 +372,7 @@ def run_case(name, executable, work, fixture, exercise=None):
         assert ImageChops.difference(saved, wait_for(clipboard_image, "clipboard retained")).getbbox() is None
         print(name, "PNG + clipboard + JPEG + cancel + config reload PASS", flush=True)
     finally:
-        child.terminate()
-        child.wait(timeout=5)
+        stop_tray(child)
 
 def main(exercise=None):
     parser = argparse.ArgumentParser(description=__doc__)
