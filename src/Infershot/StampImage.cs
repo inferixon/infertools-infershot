@@ -12,6 +12,7 @@ internal sealed record StampImage(BitmapSource Bitmap, string? RelativePath = nu
     private const int MaxFileBytes = 4 * 1024 * 1024;
     private const int StoredSize = 256;
     private const int ImportSize = 2048;
+    private const string PathPrefix = "stamps/";
 
     public static StampImage Import(string path)
     {
@@ -52,16 +53,19 @@ internal sealed record StampImage(BitmapSource Bitmap, string? RelativePath = nu
         }
     }
 
+    internal static bool IsStoredPath(string relativePath) =>
+        relativePath.StartsWith(PathPrefix, StringComparison.Ordinal) &&
+        relativePath.Length == PathPrefix.Length + 68 &&
+        relativePath.EndsWith(".png", StringComparison.Ordinal) &&
+        relativePath.AsSpan(PathPrefix.Length, 64).IndexOfAnyExcept("0123456789abcdef") < 0;
+
     public static StampImage? FromFile(string configPath, string relativePath)
     {
-        const string prefix = "stamps/";
-        if (!relativePath.StartsWith(prefix, StringComparison.Ordinal) || relativePath.Length != prefix.Length + 68 ||
-            !relativePath.EndsWith(".png", StringComparison.Ordinal) ||
-            relativePath.AsSpan(prefix.Length, 64).IndexOfAnyExcept("0123456789abcdef") >= 0)
-            return null;
+        if (!IsStoredPath(relativePath)) return null;
         try
         {
-            using var file = File.OpenRead(Path.Combine(Path.GetDirectoryName(configPath)!, relativePath));
+            using var file = new FileStream(Path.Combine(Path.GetDirectoryName(configPath)!, relativePath),
+                FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             return file.Length <= MaxFileBytes ? new StampImage(ReadPng(file, StoredSize), relativePath) : null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or FormatException or
@@ -76,7 +80,7 @@ internal sealed record StampImage(BitmapSource Bitmap, string? RelativePath = nu
         if (RelativePath is not null) return RelativePath;
         var png = PendingPng ?? throw new InvalidOperationException("Stamp image data is missing.");
         var hash = SHA256.HashData(png);
-        var relativePath = $"stamps/{Convert.ToHexStringLower(hash)}.png";
+        var relativePath = $"{PathPrefix}{Convert.ToHexStringLower(hash)}.png";
         var destination = Path.Combine(Path.GetDirectoryName(configPath)!, relativePath);
         var folder = Path.GetDirectoryName(destination)!;
         if (File.Exists(destination))
@@ -94,6 +98,23 @@ internal sealed record StampImage(BitmapSource Bitmap, string? RelativePath = nu
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
         return relativePath;
+    }
+
+    internal static void DeleteStoredFile(string configFolder, string relativePath)
+    {
+        if (!IsStoredPath(relativePath)) return;
+        var target = Path.Combine(configFolder, relativePath);
+        try
+        {
+            var folder = new DirectoryInfo(Path.GetDirectoryName(target)!);
+            if (folder.Exists && (folder.Attributes & FileAttributes.ReparsePoint) == 0)
+                File.Delete(target);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // The configuration has already been committed.
+            System.Diagnostics.Trace.TraceWarning("Could not remove an unused stamp: {0}", error.Message);
+        }
     }
 
     private static BitmapSource ReadPng(Stream stream, int limit)

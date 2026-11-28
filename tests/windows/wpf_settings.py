@@ -3,6 +3,7 @@
 import argparse
 import base64
 import ctypes
+import hashlib
 import json
 import os
 import subprocess
@@ -238,6 +239,37 @@ def stamp_migration(executable, work):
     print("PASS embedded PNG migration, retry, preserved IDs and settings, repeat startup", flush=True)
 
 
+def stamp_cleanup(executable, work, fixture):
+    profile = work / "shared stamp profile"
+    config = profile / "Infershot" / "config.json"
+    folder = config.parent / "stamps"
+    folder.mkdir(parents=True)
+    buffer = BytesIO()
+    Image.new("RGBA", (64, 32), (131, 45, 219, 80)).save(buffer, format="PNG")
+    png = buffer.getvalue()
+    shared = folder / (hashlib.sha256(png).hexdigest() + ".png")
+    shared.write_bytes(png)
+    unrelated = folder / ("3" * 64 + ".png")
+    unrelated.write_bytes(png)
+    first_id = "stamp_" + "1" * 32
+    second_id = "stamp_" + "2" * 32
+    relative = shared.relative_to(config.parent).as_posix()
+    config.write_text(json.dumps({"toolbar": {
+        "tools": [first_id], "order": [first_id, second_id],
+        "custom_stamps": {first_id: {"name": "Stamp first", "path": relative},
+                          second_id: {"name": "Stamp second", "path": relative}}}}), encoding="utf-8")
+
+    with running(executable, profile, work / "stamp-cleanup.log", setup=True) as process:
+        settings_action(fixture, process, "RemoveFirstStamp", stamp=shared)
+        stamps = json.loads(config.read_text(encoding="utf-8"))["toolbar"]["custom_stamps"]
+        assert set(stamps) == {second_id} and shared.read_bytes() == png
+        settings_action(fixture, process, "RemoveLastStamp", stamp=shared)
+        stamps = json.loads(config.read_text(encoding="utf-8"))["toolbar"]["custom_stamps"]
+        assert not stamps and not shared.exists(), "Last successful Apply left the shared PNG behind"
+        assert unrelated.read_bytes() == png
+    print("PASS removal on successful Apply, disabled shared stamp, failed Apply and unrelated file", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("exe", type=Path)
@@ -253,6 +285,7 @@ def main():
     fixture.update()
     try:
         stamp_migration(args.exe.resolve(), args.work_dir.resolve())
+        stamp_cleanup(args.exe.resolve(), args.work_dir.resolve(), fixture)
         exercise(args.exe.resolve(), args.work_dir.resolve(), fixture)
     finally:
         fixture.destroy()

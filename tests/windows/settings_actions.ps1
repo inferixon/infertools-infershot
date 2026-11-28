@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory)][int]$AppId,
-    [Parameter(Mandatory)][ValidateSet('Tray','Edit','Invalid','Read','HighQuality','Other','StampOnly')][string]$Action,
+    [Parameter(Mandatory)][ValidateSet('Tray','Edit','Invalid','Read','HighQuality','Other','StampOnly','RemoveFirstStamp','RemoveLastStamp')][string]$Action,
     [string]$Folder,
     [string]$StampPath
 )
@@ -221,7 +221,30 @@ function Apply-Changes($Expected) {
     } "status $Expected")
 }
 
+function Remove-StampDraft($Name) {
+    Page 'Toolbar icons'
+    $stamp = Wait-Element { Named $window $Name } $Name
+    [void][SettingsMouse]::SetForegroundWindow([IntPtr]$window.Current.NativeWindowHandle)
+    $stamp.SetFocus()
+    Send-Keys @(0x2E)
+    [void](Wait-Element { if (!(Named $window $Name)) { $true } } 'stamp removed from draft')
+    if (!(Test-Path -LiteralPath $StampPath -PathType Leaf)) { throw 'Stamp file removed before Apply.' }
+}
+
 switch ($Action) {
+    'RemoveFirstStamp' {
+        Remove-StampDraft 'Stamp first'
+        Apply-Changes 'Applied'
+    }
+    'RemoveLastStamp' {
+        Remove-StampDraft 'Stamp second'
+        Page 'Hotkeys'
+        Record-Hotkey 'screenshot_manager' @(0x2C)
+        Apply-Changes '*different shortcuts*'
+        if (!(Test-Path -LiteralPath $StampPath -PathType Leaf)) { throw 'Failed Apply removed a stamp file.' }
+        Record-Hotkey 'screenshot_manager' @(0x10, 0x2C)
+        Apply-Changes 'Applied'
+    }
     'StampOnly' {
         [void](By-Id 'ScreenshotFolder')
         Page 'Toolbar icons'

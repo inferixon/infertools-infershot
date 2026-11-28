@@ -171,6 +171,7 @@ internal sealed record CaptureSettings(
         }
         var root = File.Exists(path) ? JsonNode.Parse(File.ReadAllText(path)) as JsonObject : new JsonObject();
         if (root is null) throw new FormatException("Invalid configuration object.");
+        var previousStamps = StampPaths(root).Where(StampImage.IsStoredPath).ToArray();
         if (!edit(root)) return null;
         var json = root.ToJsonString(new JsonSerializerOptions(JsonSerializerOptions.Default)
         {
@@ -186,7 +187,20 @@ internal sealed record CaptureSettings(
             File.Move(temp, path, overwrite: true);
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
+        // Keep the edit lock until cleanup finishes, so another edit cannot reuse a file mid-delete.
+        foreach (var unused in previousStamps.Except(StampPaths(root), StringComparer.OrdinalIgnoreCase))
+            StampImage.DeleteStoredFile(folder, unused);
         return settings;
+    }
+
+    private static IEnumerable<string> StampPaths(JsonObject root)
+    {
+        if (root["toolbar"] is not JsonObject toolbar || toolbar["custom_stamps"] is not JsonObject stamps)
+            yield break;
+        foreach (var entry in stamps)
+            if (entry.Value is JsonObject stamp && stamp["path"] is JsonValue value &&
+                value.TryGetValue<string>(out var path))
+                yield return path.Replace('\\', '/');
     }
 
     private static MarkupOptions LoadMarkup(JsonElement root, JsonElement hotkeys)
