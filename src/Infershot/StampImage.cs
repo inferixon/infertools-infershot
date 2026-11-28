@@ -1,12 +1,13 @@
 using System.Buffers.Binary;
 using System.IO;
+using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 namespace Infershot;
 
-internal sealed record StampImage(string Png, BitmapSource Bitmap)
+internal sealed record StampImage(BitmapSource Bitmap, string? RelativePath = null, byte[]? PendingPng = null)
 {
     private const int MaxFileBytes = 4 * 1024 * 1024;
     private const int StoredSize = 256;
@@ -32,22 +33,67 @@ internal sealed record StampImage(string Png, BitmapSource Bitmap)
         encoder.Save(buffer);
         var bytes = buffer.ToArray();
         buffer.Position = 0;
-        return new StampImage(Convert.ToBase64String(bytes), ReadPng(buffer, StoredSize));
+        return new StampImage(ReadPng(buffer, StoredSize), PendingPng: bytes);
     }
 
-    public static StampImage? FromConfig(string png)
+    public static StampImage? FromLegacy(string png)
     {
         // A canonical 256-by-256 PNG fits well within this bound.
         if (png.Length == 0 || png.Length > MaxFileBytes) return null;
         try
         {
-            using var data = new MemoryStream(Convert.FromBase64String(png), writable: false);
-            return new StampImage(png, ReadPng(data, StoredSize));
+            var bytes = Convert.FromBase64String(png);
+            using var data = new MemoryStream(bytes, writable: false);
+            return new StampImage(ReadPng(data, StoredSize), PendingPng: bytes);
         }
         catch (Exception error) when (error is FormatException or IOException or NotSupportedException or ArgumentException)
         {
             return null;
         }
+    }
+
+    public static StampImage? FromFile(string configPath, string relativePath)
+    {
+        const string prefix = "stamps/";
+        if (!relativePath.StartsWith(prefix, StringComparison.Ordinal) || relativePath.Length != prefix.Length + 68 ||
+            !relativePath.EndsWith(".png", StringComparison.Ordinal) ||
+            relativePath.AsSpan(prefix.Length, 64).IndexOfAnyExcept("0123456789abcdef") >= 0)
+            return null;
+        try
+        {
+            using var file = File.OpenRead(Path.Combine(Path.GetDirectoryName(configPath)!, relativePath));
+            return file.Length <= MaxFileBytes ? new StampImage(ReadPng(file, StoredSize), relativePath) : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or FormatException or
+                                      ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    public string Store(string configPath)
+    {
+        if (RelativePath is not null) return RelativePath;
+        var png = PendingPng ?? throw new InvalidOperationException("Stamp image data is missing.");
+        var hash = SHA256.HashData(png);
+        var relativePath = $"stamps/{Convert.ToHexStringLower(hash)}.png";
+        var destination = Path.Combine(Path.GetDirectoryName(configPath)!, relativePath);
+        var folder = Path.GetDirectoryName(destination)!;
+        if (File.Exists(destination))
+        {
+            using var existing = File.OpenRead(destination);
+            if (existing.Length == png.Length && SHA256.HashData(existing).AsSpan().SequenceEqual(hash))
+                return relativePath;
+        }
+        Directory.CreateDirectory(folder);
+        var temp = Path.Combine(folder, $"{Guid.NewGuid():N}.tmp");
+        try
+        {
+            File.WriteAllBytes(temp, png);
+            File.Move(temp, destination, overwrite: true);
+        }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
+        return relativePath;
     }
 
     private static BitmapSource ReadPng(Stream stream, int limit)

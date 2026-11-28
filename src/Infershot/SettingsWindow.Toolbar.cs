@@ -191,7 +191,7 @@ internal partial class SettingsWindow
         RenderToolbarEditor(entry.Id);
     }
 
-    private void SaveToolbar(JsonObject root, IReadOnlyList<ToolbarTool> layout, IReadOnlySet<string> enabled)
+    private void SaveToolbar(string configPath, JsonObject root, IReadOnlyList<ToolbarTool> layout, IReadOnlySet<string> enabled)
     {
         var toolbar = CaptureSettings.Section(root, "toolbar");
         UpdateIds("order", layout.Select(entry => entry.Id));
@@ -206,11 +206,7 @@ internal partial class SettingsWindow
             foreach (var entry in custom)
             {
                 if (entry.Image is { } image)
-                {
-                    var stamp = CaptureSettings.Section(stamps, entry.Id);
-                    stamp["name"] = entry.Name;
-                    stamp["png"] = image.Png;
-                }
+                    stamps[entry.Id] = CaptureSettings.ImageStamp(entry.Name, image.Store(configPath));
                 else stamps[entry.Id] = entry.Symbol;
             }
         }

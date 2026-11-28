@@ -39,7 +39,7 @@ internal sealed class Program : Application
         var app = new Program();
         try
         {
-            app.Configure(args);
+            var shortcut = app.Configure(args);
             if (app.captureStarted.HasValue)
             {
                 app.Run();
@@ -51,6 +51,7 @@ internal sealed class Program : Application
                 if (app.showSettingsOnStartup) TrayIcon.RequestSettings();
                 return;
             }
+            app.InitializeSettings(shortcut);
             app.Run();
         }
         catch (Exception error)
@@ -60,7 +61,7 @@ internal sealed class Program : Application
         }
     }
 
-    private void Configure(string[] args)
+    private Shortcut? Configure(string[] args)
     {
         Shortcut? shortcut = null;
         for (var i = 0; i < args.Length; i++)
@@ -76,7 +77,16 @@ internal sealed class Program : Application
                 default: throw new ArgumentException($"Unknown argument {args[i]}.");
             }
         }
-        if (captureStarted.HasValue) return;
+        return shortcut;
+    }
+
+    private void InitializeSettings(Shortcut? shortcut)
+    {
+        try { CaptureSettings.MigrateStamps(configPath); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Trace($"stamp migration deferred: {error.Message}");
+        }
         var settings = CaptureSettings.Load(configPath);
         var capture = shortcut ?? settings.Capture;
         if (capture.Key != Key.PrintScreen)

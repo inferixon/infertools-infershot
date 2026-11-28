@@ -9,6 +9,10 @@ and adds colored annotations before saving a selected region.
 The C#/WPF build runs on Windows 11. The self-contained x64 package includes
 the .NET Desktop Runtime. Open Settings from the tray icon or Start menu.
 
+PNG toolbar stamps are stored in `%LOCALAPPDATA%\Infershot\stamps\`. The user
+configuration records their IDs, display names and relative paths. InferShot
+moves previously embedded PNGs to this folder at startup.
+
 The interface bundles [Orbitron](https://github.com/google/fonts/tree/main/ofl/orbitron)
 under the [SIL Open Font License](src/Infershot/Fonts/OFL-Orbitron.txt).
 

@@ -163,8 +163,9 @@ def exercise(executable, work, fixture):
         assert "◆" in stamps.values() and data["hotkeys"]["line_finish"] == "Shift+LeftMouse"
         assert data["hotkeys"]["rectangle"] == "Ctrl+Alt+PrintScreen", data["hotkeys"]["rectangle"]
         assert data["hotkeys"]["screenshot_manager"] == "Ctrl+Shift+PrintScreen", data["hotkeys"]["screenshot_manager"]
-        png = next(value["png"] for value in stamps.values() if isinstance(value, dict))
-        with Image.open(BytesIO(base64.b64decode(png))) as saved:
+        image_entry = next(value for value in stamps.values() if isinstance(value, dict))
+        assert set(image_entry) == {"name", "path"} and image_entry["path"].startswith("stamps/")
+        with Image.open(config_a.parent / image_entry["path"]) as saved:
             assert saved.convert("RGBA").tobytes() == image_stamp.tobytes()
         stamp.unlink()
         assert data["save_path"] == str(dest) and data["format"] == "jpg" and data["quality"] == 24
@@ -200,6 +201,43 @@ def exercise(executable, work, fixture):
     print("PASS independent LOCALAPPDATA roots and preservation of unknown values", flush=True)
 
 
+def stamp_migration(executable, work):
+    profile = work / "legacy profile"
+    config = profile / "Infershot" / "config.json"
+    config.parent.mkdir(parents=True)
+    image_id = "stamp_" + "1" * 32
+    symbol_id = "stamp_" + "2" * 32
+    buffer = BytesIO()
+    Image.new("RGBA", (64, 32), (131, 45, 219, 80)).save(buffer, format="PNG")
+    png = buffer.getvalue()
+    legacy = {"keep": [42], "toolbar": {
+        "tools": [symbol_id, image_id], "order": [image_id, symbol_id],
+        "custom_stamps": {image_id: {"name": "Legacy stamp", "png": base64.b64encode(png).decode()},
+                          symbol_id: "◆"}}}
+    original = json.dumps(legacy).encode()
+    config.write_bytes(original)
+    blocked = config.parent / "stamps"
+    blocked.write_bytes(b"Simulate an unavailable destination")
+    with running(executable, profile, work / "migration-blocked.log"):
+        assert config.read_bytes() == original
+    blocked.unlink()
+
+    with running(executable, profile, work / "migration.log"):
+        migrated = config.read_bytes()
+        data = json.loads(migrated)
+        entry = data["toolbar"]["custom_stamps"][image_id]
+        assert set(entry) == {"name", "path"} and entry["name"] == "Legacy stamp"
+        assert entry["path"].startswith("stamps/")
+        assert (config.parent / entry["path"]).read_bytes() == png
+        legacy["toolbar"]["custom_stamps"][image_id] = entry
+        assert data == legacy
+
+    with running(executable, profile, work / "migration-restart.log"):
+        assert config.read_bytes() == migrated
+        assert list(blocked.glob("*.png")) == [config.parent / entry["path"]]
+    print("PASS embedded PNG migration, retry, preserved IDs and settings, repeat startup", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("exe", type=Path)
@@ -214,6 +252,7 @@ def main():
     canvas.create_rectangle(330, 95, 420, 260, fill="#246078", width=0)
     fixture.update()
     try:
+        stamp_migration(args.exe.resolve(), args.work_dir.resolve())
         exercise(args.exe.resolve(), args.work_dir.resolve(), fixture)
     finally:
         fixture.destroy()

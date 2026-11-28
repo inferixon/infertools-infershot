@@ -390,7 +390,7 @@ internal partial class SettingsWindow : Window
                 var keys = CaptureSettings.Section(root, "hotkeys");
                 foreach (var (key, binding) in draft.Bindings) keys[key] = binding;
 
-                SaveToolbar(root, draft.Tools, draft.Enabled);
+                SaveToolbar(path, root, draft.Tools, draft.Enabled);
             }, ValidateBindings));
             savedDraft = draft;
             applied(current);

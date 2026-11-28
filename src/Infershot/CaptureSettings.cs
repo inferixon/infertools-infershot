@@ -20,10 +20,10 @@ internal sealed record CaptureSettings(
     public static CaptureSettings Load(string path)
     {
         using var document = JsonDocument.Parse(File.Exists(path) ? File.ReadAllText(path) : "{}");
-        return Parse(document.RootElement);
+        return Parse(document.RootElement, path);
     }
 
-    private static CaptureSettings Parse(JsonElement root)
+    private static CaptureSettings Parse(JsonElement root, string path)
     {
         if (root.ValueKind != JsonValueKind.Object) throw new FormatException("Invalid configuration object.");
         var text = Property(root, "text");
@@ -56,10 +56,10 @@ internal sealed record CaptureSettings(
                 Property(gallery, "show_sheets").ValueKind != JsonValueKind.False),
             capture, manager,
             Shortcut.Parse(String(hotkeys, "save", "Enter")),
-            Shortcut.Parse(String(hotkeys, "cancel", "Escape")), LoadToolbar(root));
+            Shortcut.Parse(String(hotkeys, "cancel", "Escape")), LoadToolbar(root, path));
     }
 
-    private static ToolbarOptions LoadToolbar(JsonElement root)
+    private static ToolbarOptions LoadToolbar(JsonElement root, string path)
     {
         var toolbar = Property(root, "toolbar");
         var tools = Property(toolbar, "tools");
@@ -74,8 +74,7 @@ internal sealed record CaptureSettings(
                 if (entry.Value.ValueKind == JsonValueKind.String &&
                     entry.Value.GetString() is { } symbol && ToolbarTool.IsValidSymbol(symbol))
                     entries.Add(new ToolbarTool(Tool.CustomStamp, entry.Name, $"Stamp {symbol}", Symbol: symbol));
-                else if (Property(entry.Value, "png") is { ValueKind: JsonValueKind.String } png &&
-                    StampImage.FromConfig(png.GetString()!) is { } image)
+                else if (LoadStampImage(entry.Value, path) is { } image)
                     entries.Add(new ToolbarTool(Tool.CustomStamp, entry.Name,
                         String(entry.Value, "name", "Image stamp"), Image: image));
             }
@@ -89,6 +88,44 @@ internal sealed record CaptureSettings(
             : ReadToolIds(tools).Concat(ordered.Where(entry => entry.IsAction && !order.ContainsKey(entry.Id))
                 .Select(entry => entry.Id));
         return new ToolbarOptions(ordered, enabled.ToHashSet(StringComparer.OrdinalIgnoreCase));
+    }
+
+    private static StampImage? LoadStampImage(JsonElement entry, string configPath)
+    {
+        if (Property(entry, "path") is { ValueKind: JsonValueKind.String } path &&
+            StampImage.FromFile(configPath, path.GetString()!) is { } image)
+            return image;
+        return Property(entry, "png") is { ValueKind: JsonValueKind.String } legacy
+            ? StampImage.FromLegacy(legacy.GetString()!) : null;
+    }
+
+    internal static JsonObject ImageStamp(string name, string path) => new()
+    {
+        ["name"] = name,
+        ["path"] = path
+    };
+
+    internal static void MigrateStamps(string path)
+    {
+        if (!File.Exists(path)) return;
+        Edit(path, root =>
+        {
+            if (root["toolbar"] is not JsonObject toolbar || toolbar["custom_stamps"] is not JsonObject stamps)
+                return false;
+            var migrated = false;
+            foreach (var (id, value) in stamps.ToArray())
+            {
+                if (!ToolbarTool.IsStampId(id) || value is not JsonObject stamp ||
+                    stamp["png"] is not JsonValue data || !data.TryGetValue<string>(out var png) ||
+                    StampImage.FromLegacy(png) is not { } image)
+                    continue;
+                var name = stamp["name"] is JsonValue label && label.TryGetValue<string>(out var text) && text.Length > 0
+                    ? text : "Image stamp";
+                stamps[id] = ImageStamp(name, image.Store(path));
+                migrated = true;
+            }
+            return migrated;
+        });
     }
 
     private static IEnumerable<string> ReadToolIds(JsonElement list) =>
@@ -117,7 +154,10 @@ internal sealed record CaptureSettings(
         return root[key] as JsonObject ?? throw new FormatException($"Invalid {key} configuration.");
     }
 
-    internal static CaptureSettings Update(string path, Action<JsonObject> edit, Action<CaptureSettings>? validate = null)
+    internal static CaptureSettings Update(string path, Action<JsonObject> edit, Action<CaptureSettings>? validate = null) =>
+        Edit(path, root => { edit(root); return true; }, validate)!;
+
+    private static CaptureSettings? Edit(string path, Func<JsonObject, bool> edit, Action<CaptureSettings>? validate = null)
     {
         var folder = Path.GetDirectoryName(path)!;
         Directory.CreateDirectory(folder);
@@ -131,13 +171,13 @@ internal sealed record CaptureSettings(
         }
         var root = File.Exists(path) ? JsonNode.Parse(File.ReadAllText(path)) as JsonObject : new JsonObject();
         if (root is null) throw new FormatException("Invalid configuration object.");
-        edit(root);
+        if (!edit(root)) return null;
         var json = root.ToJsonString(new JsonSerializerOptions(JsonSerializerOptions.Default)
         {
             WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
         });
         using var document = JsonDocument.Parse(json);
-        var settings = Parse(document.RootElement);
+        var settings = Parse(document.RootElement, path);
         validate?.Invoke(settings);
         var temp = Path.Combine(folder, $"config-{Guid.NewGuid():N}.tmp");
         try
