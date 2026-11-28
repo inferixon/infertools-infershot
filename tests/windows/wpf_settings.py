@@ -303,6 +303,27 @@ def stamp_formats(executable, work, fixture):
     print("PASS TIFF, GIF, ICO, WebP and viewBox SVG import to PNG with transparency", flush=True)
 
 
+def clipboard_stamp(executable, work, fixture):
+    profile = work / "clipboard stamp profile"
+    fixture_png = work / "clipboard source.png"
+    raster = Image.new("RGBA", (512, 256), (0, 0, 0, 0))
+    raster.paste((240, 40, 80, 128), (128, 64, 384, 192))
+    raster.save(fixture_png)
+    with running(executable, profile, work / "clipboard-stamp.log", setup=True) as process:
+        settings_action(fixture, process, "PasteImageStamp", stamp=fixture_png)
+        config = profile / "Infershot" / "config.json"
+        stamps = json.loads(config.read_text(encoding="utf-8"))["toolbar"]["custom_stamps"]
+        assert len(stamps) == 1
+        stamp = next(iter(stamps.values()))
+        assert stamp["name"] == "Pasted image"
+        with Image.open(config.parent / stamp["path"]) as exported:
+            rgba = exported.convert("RGBA")
+            assert rgba.size == (256, 128)
+            assert rgba.getpixel((0, 0))[3] == 0
+            assert rgba.getpixel((128, 64))[3] == 128
+    print("PASS Ctrl+V image stamp, alpha, PNG persistence and plain text fallback", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("exe", type=Path)
@@ -320,6 +341,7 @@ def main():
         stamp_migration(args.exe.resolve(), args.work_dir.resolve())
         stamp_cleanup(args.exe.resolve(), args.work_dir.resolve(), fixture)
         stamp_formats(args.exe.resolve(), args.work_dir.resolve(), fixture)
+        clipboard_stamp(args.exe.resolve(), args.work_dir.resolve(), fixture)
         exercise(args.exe.resolve(), args.work_dir.resolve(), fixture)
     finally:
         fixture.destroy()

@@ -22,6 +22,29 @@ internal sealed record StampImage(BitmapSource Bitmap, string? RelativePath = nu
         if (file.Length > MaxFileBytes) throw new FormatException("Choose an image no larger than 4 MiB.");
         var bitmap = Path.GetExtension(path).Equals(".svg", StringComparison.OrdinalIgnoreCase)
             ? StampSvg.Render(file, StoredSize) : ReadRaster(file);
+        return Encode(bitmap);
+    }
+
+    internal static StampImage? PasteImage()
+    {
+        var data = Clipboard.GetDataObject();
+        // Browsers can provide PNG alongside a Windows bitmap. Prefer PNG to retain alpha.
+        if (data?.GetData("PNG", autoConvert: false) is Stream png)
+        {
+            using (png)
+            {
+                if (png.Length > MaxFileBytes) throw new FormatException("Choose an image no larger than 4 MiB.");
+                png.Position = 0;
+                return Encode(ReadRaster(png));
+            }
+        }
+        if (data?.GetData(DataFormats.Bitmap) is not BitmapSource bitmap) return null;
+        CheckImportDimensions(bitmap);
+        return Encode(CopyPixels(bitmap));
+    }
+
+    private static StampImage Encode(BitmapSource bitmap)
+    {
         var size = Math.Max(bitmap.PixelWidth, bitmap.PixelHeight);
         BitmapSource image = bitmap;
         if (size > StoredSize)
@@ -47,9 +70,14 @@ internal sealed record StampImage(BitmapSource Bitmap, string? RelativePath = nu
             ? decoder.Frames.MaxBy(icon => (long)icon.PixelWidth * icon.PixelHeight)
             : decoder.Frames.FirstOrDefault();
         if (frame is null) throw new FormatException("The image has no frames.");
-        if (frame.PixelWidth is < 1 or > ImportSize || frame.PixelHeight is < 1 or > ImportSize)
-            throw new FormatException($"Image dimensions must be within {ImportSize} × {ImportSize} pixels.");
+        CheckImportDimensions(frame);
         return CopyPixels(frame);
+    }
+
+    private static void CheckImportDimensions(BitmapSource bitmap)
+    {
+        if (bitmap.PixelWidth is < 1 or > ImportSize || bitmap.PixelHeight is < 1 or > ImportSize)
+            throw new FormatException($"Image dimensions must be within {ImportSize} × {ImportSize} pixels.");
     }
 
     public static StampImage? FromLegacy(string png)

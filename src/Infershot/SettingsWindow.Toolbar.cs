@@ -143,6 +143,16 @@ internal partial class SettingsWindow
         symbol.Style = (Style)FindResource(typeof(TextBox));
         ToolbarTool? imported = null;
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        void AcceptImage(StampImage image, string name)
+        {
+            imported = new ToolbarTool(Tool.CustomStamp, $"stamp_{Guid.NewGuid():N}", name, Image: image);
+            dialog.DialogResult = true;
+        }
+        void ShowImportError(Exception error)
+        {
+            status.Text = error.Message;
+            status.Visibility = Visibility.Visible;
+        }
         var row = new DockPanel();
         var import = new GalleryButton("screenshots", "Import image", () =>
         {
@@ -152,15 +162,12 @@ internal partial class SettingsWindow
             {
                 var image = StampImage.Import(chooser.FileName);
                 var name = Path.GetFileNameWithoutExtension(chooser.FileName);
-                imported = new ToolbarTool(Tool.CustomStamp, $"stamp_{Guid.NewGuid():N}",
-                    name.Length is > 0 and <= 80 ? $"Stamp {name}" : "Image stamp", Image: image);
-                dialog.DialogResult = true;
+                AcceptImage(image, name.Length is > 0 and <= 80 ? $"Stamp {name}" : "Image stamp");
             }
             catch (Exception error) when (error is IOException or FormatException or ArgumentException
                                           or UnauthorizedAccessException or NotSupportedException)
             {
-                status.Text = error.Message;
-                status.Visibility = Visibility.Visible;
+                ShowImportError(error);
             }
         }, size: 42);
         DockPanel.SetDock(import, Dock.Right);
@@ -190,7 +197,23 @@ internal partial class SettingsWindow
         panel.Children.Add(status);
         dialog.Content = panel;
         dialog.Loaded += (_, _) => symbol.Focus();
-        dialog.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) dialog.DialogResult = false; };
+        dialog.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape) dialog.DialogResult = false;
+            if (e.Key != Key.V || Keyboard.Modifiers != ModifierKeys.Control) return;
+            try
+            {
+                if (StampImage.PasteImage() is not { } image) return;
+                e.Handled = true;
+                AcceptImage(image, "Pasted image");
+            }
+            catch (Exception error) when (error is IOException or FormatException or ArgumentException or
+                                          NotSupportedException or System.Runtime.InteropServices.ExternalException)
+            {
+                e.Handled = true;
+                ShowImportError(error);
+            }
+        };
         if (dialog.ShowDialog() != true) return;
         var value = symbol.Text;
         var entry = imported ?? new ToolbarTool(Tool.CustomStamp, $"stamp_{Guid.NewGuid():N}", $"Stamp {value}", Symbol: value);

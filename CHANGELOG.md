@@ -5,6 +5,7 @@
 - Rewritten in C# with WPF.
 - Added Settings.
 - Added a Windows installer.
+- Added custom symbol and image stamps, including pasting images from the clipboard.
 
 ## 1.5
 

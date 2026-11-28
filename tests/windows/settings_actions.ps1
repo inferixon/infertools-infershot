@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory)][int]$AppId,
-    [Parameter(Mandatory)][ValidateSet('Tray','Edit','Invalid','Read','HighQuality','Other','StampOnly','RemoveFirstStamp','RemoveLastStamp','SymbolLimit','ImportFormats')][string]$Action,
+    [Parameter(Mandatory)][ValidateSet('Tray','Edit','Invalid','Read','HighQuality','Other','StampOnly','RemoveFirstStamp','RemoveLastStamp','SymbolLimit','ImportFormats','PasteImageStamp')][string]$Action,
     [string]$Folder,
     [string]$StampPath
 )
@@ -66,6 +66,7 @@ public static class SettingsMouse {
     [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr context);
     [DllImport("user32.dll")] public static extern bool SetPhysicalCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();
     [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
     [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr parent, int id);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)]
@@ -232,6 +233,38 @@ function Remove-StampDraft($Name) {
 }
 
 switch ($Action) {
+    'PasteImageStamp' {
+        Add-Type -AssemblyName PresentationCore
+        Page 'Toolbar icons'
+        $dialog = Open-StampDialog
+        $symbol = Named $dialog 'Stamp symbol'
+        $readSymbol = $symbol.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+        $prior = [System.Windows.Clipboard]::GetDataObject()
+        $sequence = $null
+        $image = [IO.MemoryStream]::new([IO.File]::ReadAllBytes($StampPath))
+        try {
+            [System.Windows.Clipboard]::SetText('AB')
+            $sequence = [SettingsMouse]::GetClipboardSequenceNumber()
+            [void][SettingsMouse]::SetForegroundWindow([IntPtr]$dialog.Current.NativeWindowHandle)
+            $symbol.SetFocus()
+            Send-Keys @(0x11, 0x56)
+            if ($readSymbol.Current.Value -cne 'A') { throw 'Plain text must still paste as a symbol.' }
+            $data = [System.Windows.DataObject]::new()
+            $data.SetData('PNG', $image, $false)
+            $data.SetText('?')
+            [System.Windows.Clipboard]::SetDataObject($data, $true)
+            $sequence = [SettingsMouse]::GetClipboardSequenceNumber()
+            Send-Keys @(0x11, 0x56)
+            [void](Wait-Element { Named $window 'Pasted image' } 'pasted image stamp')
+            Apply-Changes 'Applied'
+        } finally {
+            if ($null -ne $sequence -and [SettingsMouse]::GetClipboardSequenceNumber() -eq $sequence) {
+                if ($null -eq $prior) { [System.Windows.Clipboard]::Clear() }
+                else { [System.Windows.Clipboard]::SetDataObject($prior, $true) }
+            }
+            $image.Dispose()
+        }
+    }
     'ImportFormats' {
         Page 'Toolbar icons'
         foreach ($image in Get-ChildItem -LiteralPath $Folder -File) {
