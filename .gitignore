@@ -9,3 +9,4 @@ Thumbs.db
 config.json.lock
 /src/**/bin/
 /src/**/obj/
+/out/
