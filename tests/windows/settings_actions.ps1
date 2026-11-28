@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory)][int]$AppId,
-    [Parameter(Mandatory)][ValidateSet('Tray','Edit','Invalid','Read','HighQuality','Other','StampOnly','RemoveFirstStamp','RemoveLastStamp')][string]$Action,
+    [Parameter(Mandatory)][ValidateSet('Tray','Edit','Invalid','Read','HighQuality','Other','StampOnly','RemoveFirstStamp','RemoveLastStamp','SymbolLimit')][string]$Action,
     [string]$Folder,
     [string]$StampPath
 )
@@ -232,6 +232,24 @@ function Remove-StampDraft($Name) {
 }
 
 switch ($Action) {
+    'SymbolLimit' {
+        Page 'Toolbar icons'
+        $dialog = Open-StampDialog
+        $field = Named $dialog 'Stamp symbol'
+        $value = $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+        $value.SetValue('AB')
+        if ($value.Current.Value -cne 'A') { throw 'Multiple symbols remained in the field.' }
+        $field.SetFocus()
+        Send-Keys @(0x23)
+        Send-Keys @(0x42)
+        if ($value.Current.Value -cne 'A') { throw 'Typing added a second symbol.' }
+        $emoji = [char]::ConvertFromUtf32(0x1F469) + [char]0x200D + [char]::ConvertFromUtf32(0x1F4BB)
+        $value.SetValue($emoji + 'A')
+        if ($value.Current.Value -cne $emoji) { throw 'The composed emoji was not kept intact.' }
+        $value.SetValue('')
+        if ((Named $dialog 'Add stamp').Current.IsEnabled) { throw 'Empty symbol can be added.' }
+        $dialog.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+    }
     'RemoveFirstStamp' {
         Remove-StampDraft 'Stamp first'
         Apply-Changes 'Applied'

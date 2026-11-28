@@ -134,7 +134,6 @@ internal partial class SettingsWindow
         };
         var panel = new StackPanel { Width = 244, Margin = new Thickness(14) };
         var symbol = TextField("StampSymbol", "Stamp symbol", "");
-        symbol.MaxLength = 32;
         symbol.Width = 54;
         symbol.Margin = new Thickness(8, 0, 4, 0);
         symbol.VerticalAlignment = VerticalAlignment.Center;
@@ -173,7 +172,18 @@ internal partial class SettingsWindow
         {
             IsDefault = true, IsEnabled = false
         };
-        symbol.TextChanged += (_, _) => confirm.IsEnabled = ToolbarTool.IsValidSymbol(symbol.Text.Trim());
+        symbol.TextChanged += (_, _) =>
+        {
+            var text = symbol.Text.Trim();
+            var first = text[..StringInfo.GetNextTextElementLength(text)];
+            if (!ToolbarTool.IsValidSymbol(first)) first = "";
+            if (first != symbol.Text)
+            {
+                symbol.Text = first;
+                symbol.CaretIndex = first.Length;
+            }
+            confirm.IsEnabled = first.Length > 0;
+        };
         symbolRow.Children.Add(confirm);
         row.Children.Add(symbolRow);
         panel.Children.Add(row);
@@ -182,7 +192,7 @@ internal partial class SettingsWindow
         dialog.Loaded += (_, _) => symbol.Focus();
         dialog.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) dialog.DialogResult = false; };
         if (dialog.ShowDialog() != true) return;
-        var value = symbol.Text.Trim();
+        var value = symbol.Text;
         var entry = imported ?? new ToolbarTool(Tool.CustomStamp, $"stamp_{Guid.NewGuid():N}", $"Stamp {value}", Symbol: value);
         var firstAction = toolOrder.FindIndex(tool => tool.IsAction);
         toolOrder.Insert(firstAction < 0 ? toolOrder.Count : firstAction, entry);

@@ -152,6 +152,7 @@ def exercise(executable, work, fixture):
 
     with running(executable, first, trace) as process:
         settings(process, "Tray")
+        settings(process, "SymbolLimit")
         settings(process, "Edit", dest)
         data = json.loads(config_a.read_text(encoding="utf-8"))
         assert data["preserve"] == ["kept"] and data["gallery"] == base["gallery"]
