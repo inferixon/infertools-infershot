@@ -238,6 +238,13 @@ switch ($Action) {
         Page 'Toolbar icons'
         $dialog = Open-StampDialog
         $symbol = Named $dialog 'Stamp symbol'
+        $symbolBounds = $symbol.Current.BoundingRectangle
+        $importBounds = (Named $dialog 'Import image').Current.BoundingRectangle
+        $gap = $importBounds.Left - $symbolBounds.Right
+        if ((Named $dialog 'Symbol') -or $gap -lt 0 -or $gap -gt $symbolBounds.Width -or
+            $importBounds.Top -ge $symbolBounds.Bottom -or $importBounds.Bottom -le $symbolBounds.Top) {
+            throw 'The stamp dialog should have a compact, unlabeled control row.'
+        }
         $readSymbol = $symbol.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
         $prior = [System.Windows.Clipboard]::GetDataObject()
         $sequence = $null

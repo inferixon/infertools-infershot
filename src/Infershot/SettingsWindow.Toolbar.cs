@@ -132,12 +132,12 @@ internal partial class SettingsWindow
             SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
             Background = (Brush)FindResource("Shell"), Foreground = Foreground, FontFamily = FontFamily, FontSize = FontSize
         };
-        var panel = new StackPanel { Width = 244, Margin = new Thickness(14) };
+        var panel = new StackPanel { Width = 184, Margin = new Thickness(14) };
         var symbol = TextField("StampSymbol", "Stamp symbol", "");
         symbol.TextAlignment = TextAlignment.Center;
         var symbolSlot = new Grid
         {
-            Width = 54, Margin = new Thickness(8, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center
+            Width = 54, Margin = new Thickness(0, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center
         };
         var emojiPreview = new Image
         {
@@ -162,7 +162,6 @@ internal partial class SettingsWindow
             status.Text = error.Message;
             status.Visibility = Visibility.Visible;
         }
-        var row = new DockPanel();
         var import = new GalleryButton("screenshots", "Import image", () =>
         {
             var chooser = new OpenFileDialog { Title = "Import image", Filter = StampImage.ImportFilter };
@@ -179,11 +178,7 @@ internal partial class SettingsWindow
                 ShowImportError(error);
             }
         }, size: 42);
-        DockPanel.SetDock(import, Dock.Right);
-        row.Children.Add(import);
-        var symbolRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        symbolRow.Children.Add(new TextBlock { Text = "Symbol", VerticalAlignment = VerticalAlignment.Center });
-        symbolRow.Children.Add(symbolSlot);
+        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
         var confirm = new GalleryButton("apply", "Add stamp", () =>
         {
             if (pastedEmoji is { } emoji)
@@ -192,7 +187,7 @@ internal partial class SettingsWindow
                 dialog.DialogResult = true;
         })
         {
-            IsDefault = true, IsEnabled = false
+            IsDefault = true, IsEnabled = false, VerticalAlignment = VerticalAlignment.Center
         };
         symbol.TextChanged += (_, _) =>
         {
@@ -213,8 +208,9 @@ internal partial class SettingsWindow
             }
             confirm.IsEnabled = first.Length > 0;
         };
-        symbolRow.Children.Add(confirm);
-        row.Children.Add(symbolRow);
+        row.Children.Add(symbolSlot);
+        row.Children.Add(confirm);
+        row.Children.Add(import);
         panel.Children.Add(row);
         panel.Children.Add(status);
         dialog.Content = panel;
