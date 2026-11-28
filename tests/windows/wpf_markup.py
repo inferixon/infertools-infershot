@@ -1,4 +1,4 @@
-"""Exercise every annotation tool and the toolbar history in Python and WPF."""
+"""Exercise every annotation tool and the toolbar history in WPF."""
 
 import json
 import time
@@ -83,12 +83,7 @@ def exercise(name, at, open_capture, is_open, focus_overlay, folder, config, *, 
         desktop_click(at(67 + index * 42 + (16 if index >= TOOLS.index("undo") else 0), 61))
 
     def history_gesture(*keys):
-        if name == "wpf":
-            chord(*keys)
-        else:
-            # Compare Python's toolbar behavior. Tk did not dispatch the
-            # injected modified letter keys consistently on this desktop.
-            click("undo" if keys == (0x11, 0x5A) else "redo")
+        chord(*keys)
         time.sleep(.18)
 
     def snap(rect=(55, 91, 905, 605)):
@@ -174,10 +169,6 @@ def exercise(name, at, open_capture, is_open, focus_overlay, folder, config, *, 
     click("redo")
     restored = snap()
     difference = ImageChops.difference(restored, all_tools)
-    if name == "python":
-        # Tk uses flat caps for a restored cross and round caps for a new one.
-        difference.paste((0, 0, 0), (26, 107, 100, 188))
-        assert color_bounds(restored.crop((26, 107, 100, 188)), "red"), "Python cross redo"
     assert difference.getbbox() is None, (name, "toolbar redo", difference.getbbox())
     all_tools = restored
     history_gesture(0x11, 0x5A)
@@ -211,12 +202,11 @@ def exercise(name, at, open_capture, is_open, focus_overlay, folder, config, *, 
     time.sleep(.18)
     assert is_open() and same(snap(), preserved), f"{name}: Escape cancelled more than the draft"
 
-    if name == "wpf":
-        desktop_click(at(85, 445), modifier=0x11)
-        assert U.SetCursorPos(*at(275, 450))
-        time.sleep(.15)
-        click("undo")
-        assert same(snap(), preserved), "WPF undo pending draw"
+    desktop_click(at(85, 445), modifier=0x11)
+    assert U.SetCursorPos(*at(275, 450))
+    time.sleep(.15)
+    click("undo")
+    assert same(snap(), preserved), "WPF undo pending draw"
 
     history_gesture(0x11, 0x5A)
     assert not red_bounds(snap((402, 335, 516, 363))), f"{name}: undo last shortcut"
@@ -255,9 +245,8 @@ def exercise(name, at, open_capture, is_open, focus_overlay, folder, config, *, 
     time.sleep(.12)
     chord(0x1B)
     wait_for(lambda: not is_open(), f"{name} closes after markup tests")
-    history_input = "toolbar and keyboard" if name == "wpf" else "toolbar"
     print(name, f"nine markup tools + palette/widths + mouse shortcuts + clear + bounded undo/redo "
-          f"({history_input}) + PNG/clipboard PASS", flush=True)
+          "(toolbar and keyboard) + PNG/clipboard PASS", flush=True)
 
 
 if __name__ == "__main__":

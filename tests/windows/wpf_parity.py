@@ -1,4 +1,4 @@
-"""Interactive Python/WPF parity check. Use an unlocked test desktop."""
+"""Interactive WPF capture and export check. Use an unlocked test desktop."""
 
 import argparse
 import ctypes
@@ -6,7 +6,6 @@ import json
 import os
 import re
 import subprocess
-import sys
 import time
 import tkinter as tk
 from ctypes import wintypes
@@ -199,19 +198,8 @@ def run_case(name, executable, work, fixture, exercise=None):
         "text": {"font_family": "Palatino Linotype", "font_size": 24},
     }), encoding="utf-8")
     trace = folder / "trace.log"
-    if name == "wpf":
-        command = [str(executable), "--config", str(config), "--trace", str(trace)]
-        ready = "ready"
-    else:
-        # Keep the Python reference isolated from its installed config and PID.
-        entry = (
-            "import sys; from pathlib import Path; import infershot as app;"
-            "app.STATE_DIR=Path(sys.argv[1]); app.LOG_FILE=app.STATE_DIR/'trace.log';"
-            "app.PID_FILE=app.STATE_DIR/'reference.pid'; app.CONFIG_FILE=app.STATE_DIR/'config.json';"
-            "app.InfershotApp().run()"
-        )
-        command = [sys.executable, "-B", "-c", entry, str(folder)]
-        ready = "hook installed"
+    command = [str(executable), "--config", str(config), "--trace", str(trace)]
+    ready = "ready"
     child = subprocess.Popen(command, cwd=ROOT,
                              env={**os.environ, "LOCALAPPDATA": str(folder / "profile")})
     try:
@@ -236,6 +224,8 @@ def run_case(name, executable, work, fixture, exercise=None):
 
         def open_capture():
             nonlocal overlay, capture_pid
+            if capture_pid != child.pid:
+                wait_for(lambda: worker_exited(capture_pid), f"{name} previous capture worker exits")
             overlay = None
             fixture.focus_force()
             fixture.update()
@@ -244,7 +234,7 @@ def run_case(name, executable, work, fixture, exercise=None):
             try:
                 def visible():
                     nonlocal overlay, capture_pid
-                    capture_pid = capture_worker_pid(trace, child.pid) if name == "wpf" else child.pid
+                    capture_pid = capture_worker_pid(trace, child.pid)
                     if exercise is not None:
                         overlay = capture_window(capture_pid, desktop)
                         if overlay:
@@ -291,12 +281,11 @@ def run_case(name, executable, work, fixture, exercise=None):
         if not red_bounds(preview):
             preview.save(folder / "failed-editor.png")
         assert red_bounds(preview), f"{name}: typing did not paint text"
-        if name == "wpf":
-            chord(0x11, 0x41)
-            chord(0x11, 0x43)
-            copied_text = wait_for(clipboard_text, "native editor selection")
-            assert copied_text.splitlines() == ["QA 24", "Привіт!"], copied_text
-            chord(0x27)
+        chord(0x11, 0x41)
+        chord(0x11, 0x43)
+        copied_text = wait_for(clipboard_text, "native editor selection")
+        assert copied_text.splitlines() == ["QA 24", "Привіт!"], copied_text
+        chord(0x27)
         chord(0x11, 0x0D)
         time.sleep(.2)
         committed = ImageGrab.grab(bbox=final_box, all_screens=True)
@@ -325,18 +314,17 @@ def run_case(name, executable, work, fixture, exercise=None):
         print(name, "DPI", dpi, "idle MiB", idle_mib, "foreground ms", [round(x) for x in overlay_times],
               "editor bounds", red_bounds(preview), "committed bounds", vb,
               "first export", first_bounds, "second export", red_bounds(second), flush=True)
-        if name == "wpf":
-            assert max(abs(a-b) for a,b in zip(vb, first_bounds)) <= 1, (vb, first_bounds)
-            # Skip the red textbox border and keep only the live glyph interior.
-            live = red_bounds(preview.crop((47, 52, 225, 178)))
-            live_bounds = (live[0]+47, live[1]+52, live[2]+47, live[3]+52)
-            assert max(abs(a-b) for a,b in zip(live_bounds, first_bounds)) <= 6, (live_bounds, first_bounds)
-            # Leave the resize handles out of the screen-vs-export comparison.
-            actual = with_second.crop((5, 5, 758, 443)).convert("RGB")
-            expected = saved.crop((5, 5, 758, 443))
-            difference = ImageChops.difference(actual, expected)
-            assert max(channel[1] for channel in difference.getextrema()) <= 3, (
-                "WPF screen/export pixels", difference.getbbox(), difference.getextrema())
+        assert max(abs(a-b) for a,b in zip(vb, first_bounds)) <= 1, (vb, first_bounds)
+        # Skip the red textbox border and keep only the live glyph interior.
+        live = red_bounds(preview.crop((47, 52, 225, 178)))
+        live_bounds = (live[0]+47, live[1]+52, live[2]+47, live[3]+52)
+        assert max(abs(a-b) for a,b in zip(live_bounds, first_bounds)) <= 6, (live_bounds, first_bounds)
+        # Leave the resize handles out of the screen-vs-export comparison.
+        actual = with_second.crop((5, 5, 758, 443)).convert("RGB")
+        expected = saved.crop((5, 5, 758, 443))
+        difference = ImageChops.difference(actual, expected)
+        assert max(channel[1] for channel in difference.getextrema()) <= 3, (
+            "WPF screen/export pixels", difference.getbbox(), difference.getextrema())
 
         def clipboard_image():
             image = ImageGrab.grabclipboard()
@@ -356,9 +344,8 @@ def run_case(name, executable, work, fixture, exercise=None):
         drag(at(110, 154))
         unicode_text("CANCEL")
         time.sleep(.2)
-        if name == "wpf":
-            font_sizes = re.findall(r"editor .*; focused True; ([\d.]+) px", trace.read_text(encoding="utf-8"))
-            assert len(font_sizes) == 3 and float(font_sizes[-1]) == 1.5 * float(font_sizes[0]), font_sizes
+        font_sizes = re.findall(r"editor .*; focused True; ([\d.]+) px", trace.read_text(encoding="utf-8"))
+        assert len(font_sizes) == 3 and float(font_sizes[-1]) == 1.5 * float(font_sizes[0]), font_sizes
         chord(0x1B)
         time.sleep(.15)
         chord(0x0D)
@@ -377,7 +364,6 @@ def main(exercise=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("exe", type=Path)
     parser.add_argument("work_dir", type=Path)
-    parser.add_argument("--engine", choices=["python", "wpf", "both"], default="both")
     parser.add_argument("--fixture-offset", type=int, nargs=2, default=(50, 60),
                         metavar=("X", "Y"), help="Tk window offset from the primary screen origin")
     args = parser.parse_args()
@@ -392,8 +378,7 @@ def main(exercise=None):
     fixture.update()
     fixture.focus_force()
     try:
-        for name in ("python", "wpf") if args.engine == "both" else (args.engine,):
-            run_case(name, args.exe.resolve(), args.work_dir.resolve(), fixture, exercise)
+        run_case("wpf", args.exe.resolve(), args.work_dir.resolve(), fixture, exercise)
     finally:
         fixture.destroy()
 

@@ -1,9 +1,8 @@
-"""Drive the Python and WPF screenshot managers using their real Windows controls."""
+"""Drive the InferShot Screenshot Manager through its Windows controls."""
 
 import ctypes
 import json
 import os
-import sys
 import time
 from ctypes import wintypes
 from io import BytesIO
@@ -11,10 +10,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from PIL import Image, ImageChops, ImageGrab
-from wpf_parity import ROOT, U, chord, drag, focus_test_window, main, pixel_at, wait_for, window_state
-
-sys.path.insert(0, str(ROOT))
-from qa_core import sheet_layout
+from wpf_parity import U, chord, drag, focus_test_window, main, pixel_at, wait_for, window_state
 
 PREFIX = "InferShot • Screenshot Manager – "
 U.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
@@ -47,8 +43,7 @@ def rgb_at(point):
 
 
 def exercise(name, at, open_capture, capture_visible, focus_capture, folder, config, *, pid):
-    wpf = name == "wpf"
-    prefix = PREFIX if wpf else "Infershot – screenshot manager – "
+    prefix = PREFIX
     screens = folder / "screens"
     screens.mkdir()
     raw = json.loads(config.read_text(encoding="utf-8"))
@@ -103,17 +98,16 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
     def action(index):
         focus_test_window(window)
         _, _, right, bottom = rect()
-        if wpf:
-            index -= int(index >= 2)
-        stride = 40 if wpf else 34
-        bar_width = 212 if wpf else 216
-        gap = 12 if index >= (2 if wpf else 3) else 0
-        point = (right - 8 - bar_width + stride // 2 + index * stride + gap, bottom - (23 if wpf else 20))
+        index -= int(index >= 2)
+        stride = 40
+        bar_width = 212
+        gap = 12 if index >= 2 else 0
+        point = (right - 8 - bar_width + stride // 2 + index * stride + gap, bottom - 23)
         drag(point)
         return point
 
     def header_delta():
-        return round(34 * U.GetDpiForWindow(window) / 96) - 26 if wpf else 0
+        return round(34 * U.GetDpiForWindow(window) / 96) - 26
 
     def tile(index):
         left, top, _, _ = rect()
@@ -122,8 +116,8 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
     def close_manager(hover=False):
         if hover:
             _, top, right, _ = rect()
-            scale = U.GetDpiForWindow(window) / 96 if wpf else 1
-            button = (right - round(16 * scale), top + round(17 * scale)) if wpf else (right - 14, top + 12)
+            scale = U.GetDpiForWindow(window) / 96
+            button = (right - round(16 * scale), top + round(17 * scale))
             assert U.SetCursorPos(*button)
             drag(button)
         else:
@@ -146,19 +140,18 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
     window = open_manager()
     stats("0 selected / 3 captures")
     wait_for(lambda: rgb_near(tile(0), first_color) and rgb_near(tile(1), second_color)
-             and rgb_near(tile(2), photo_color if wpf else sheet_color), f"{name} newest-first thumbnail grid")
-    if name == "wpf":
-        x, y = action(0)
-        stats("3 selected / 3 captures")
-        assert min(rgb_at((x, y - 14))) < 225, "Pointer click drew a white focus border on the action icon"
-        action(0)
-        stats("0 selected / 3 captures")
-        chord(0x09)  # Tab to the view switcher.
-        chord(0x20)
-        stats("0 selected / 2 captures")
-        wait_for(lambda: rgb_near(tile(0), sheet_color), "sheets-only view")
-        chord(0x20)
-        stats("0 selected / 3 captures")
+             and rgb_near(tile(2), photo_color), f"{name} newest-first thumbnail grid")
+    x, y = action(0)
+    stats("3 selected / 3 captures")
+    assert min(rgb_at((x, y - 14))) < 225, "Pointer click drew a white focus border on the action icon"
+    action(0)
+    stats("0 selected / 3 captures")
+    chord(0x09)  # Tab to the view switcher.
+    chord(0x20)
+    stats("0 selected / 2 captures")
+    wait_for(lambda: rgb_near(tile(0), sheet_color), "sheets-only view")
+    chord(0x20)
+    stats("0 selected / 3 captures")
     left, top, _, _ = rect()
     drag((left + 60, top + 10), (left + 115, top + 45))
     moved = rect()
@@ -170,25 +163,25 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
     copied_one = clipboard((160, 90))
     assert copied_one.getpixel((10, 10)) == first_color, name
     drag(tile(0))
-    if name == "wpf":
-        stats("1 selected / 3 captures")
-        edge = lambda: (tile(0)[0], rect()[1] + 30 + header_delta())
-        wait_for(lambda: rgb_near(edge(), (156, 186, 212)), "selected tile shows the blue border after a click")
-        drag(tile(0))
-        stats("0 selected / 3 captures")
-        wait_for(lambda: rgb_near(edge(), (80, 89, 103)), "deselected tile shows its normal border while focused")
-        drag(tile(0))
+    stats("1 selected / 3 captures")
+    edge = lambda: (tile(0)[0], rect()[1] + 30 + header_delta())
+    wait_for(lambda: rgb_near(edge(), (156, 186, 212)), "selected tile shows the blue border after a click")
+    drag(tile(0))
+    stats("0 selected / 3 captures")
+    wait_for(lambda: rgb_near(edge(), (80, 89, 103)), "deselected tile shows its normal border while focused")
+    drag(tile(0))
     drag(tile(1))
     stats("2 selected / 3 captures")
 
     action(3)
     new_sheet = screens / "ScreenSheet-004.png"
     wait_for(new_sheet.exists, f"{name} numbered sheet")
-    size, cells = sheet_layout([(160, 90), (136, 120)])
+    size = (368, 168)
+    cells = [(24, 39), (208, 24)]
     with Image.open(new_sheet) as image:
         saved_sheet = image.convert("RGB")
     assert saved_sheet.size == size and saved_sheet.getpixel((0, 0)) == (23, 26, 33), name
-    for (x, y, _, _), color in zip(cells, (first_color, second_color)):
+    for (x, y), color in zip(cells, (first_color, second_color)):
         assert max(abs(a-b) for a,b in zip(saved_sheet.getpixel((x+2, y+2)), color)) <= 4, name
     assert ImageChops.difference(saved_sheet, clipboard(size)).getbbox() is None, name
 
@@ -223,64 +216,36 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
     assert second.exists() and original_sheet.exists() and photo.exists() and nested_file.exists(), name
     stats("0 selected / 3 captures")
 
-    new_sheet_in_sheets_view = None
-    if wpf:
-        action(2)
-        stats("0 selected / 3 captures")
-        persisted = json.loads(config.read_text(encoding="utf-8"))
-        assert persisted["gallery"]["show_sheets"] is True
-        assert persisted["gallery"]["show_screenshots"] is False
-        assert persisted["gallery"]["keep_unknown"] == ["зберегти"]
-        assert persisted["keep_unknown"] == {"other": 17}
-        close_manager(hover=True)
-        window = open_manager()
-        stats("0 selected / 3 captures")
-        drag(tile(0))
-        stats("1 selected / 3 captures")
-        action(3)
-        new_sheet_in_sheets_view = screens / "ScreenSheet-005.png"
-        wait_for(lambda: title(window).startswith(prefix + "Saved ScreenSheet-005.png. Copied sheet"),
-                 "new sheet saved from the sheets view")
-        assert new_sheet_in_sheets_view.exists()
-        left, top, _, _ = rect()
-        drag((left + 332, top + 46 + header_delta()))
-        wait_for(lambda: not new_sheet_in_sheets_view.exists(), "new sheet immediately appears at the front")
-        stats("1 selected / 3 captures")
-        drag(tile(0))
-        stats("0 selected / 3 captures")
-        action(1)
-        stats("0 selected / 3 captures")
-        action(5)
-        wait_for(lambda: not second.exists() and not older.exists() and not raw_capture.exists(), "generated sweep")
-        stats("0 selected / 1 captures")
-        action(2)
-        stats("0 selected / 3 captures")
-    else:
-        action(2)  # Hide sheets. Only the JPG fits within the newest three.
-        stats("0 selected / 1 captures")
-        persisted = json.loads(config.read_text(encoding="utf-8"))
-        assert persisted["gallery"]["show_sheets"] is False and persisted["gallery"]["keep_unknown"] == ["зберегти"], name
-        assert persisted["keep_unknown"] == {"other": 17}, name
-        close_manager(hover=True)
-        window = open_manager()
-        stats("0 selected / 1 captures")
-
-        action(1)
-        stats("0 selected / 0 captures")
-        action(5)  # Disabled with both filters off.
-        assert second.exists() and new_sheet.exists(), name
-        action(1)
-        stats("0 selected / 1 captures")
-        action(5)  # None selected: delete generated screenshots beyond the gallery limit too.
-        wait_for(lambda: not second.exists() and not older.exists() and not raw_capture.exists(), f"{name} generated sweep")
-        assert original_sheet.exists() and old_sheet.exists() and new_sheet.exists() and photo.exists(), name
-
-        stats("0 selected / 0 captures")
-        action(1)
-        wait_for(lambda: not json.loads(config.read_text(encoding="utf-8"))["gallery"]["show_screenshots"],
-                 f"{name} screenshots filter persisted")
-        action(2)
-        stats("0 selected / 3 captures")
+    action(2)
+    stats("0 selected / 3 captures")
+    persisted = json.loads(config.read_text(encoding="utf-8"))
+    assert persisted["gallery"]["show_sheets"] is True
+    assert persisted["gallery"]["show_screenshots"] is False
+    assert persisted["gallery"]["keep_unknown"] == ["зберегти"]
+    assert persisted["keep_unknown"] == {"other": 17}
+    close_manager(hover=True)
+    window = open_manager()
+    stats("0 selected / 3 captures")
+    drag(tile(0))
+    stats("1 selected / 3 captures")
+    action(3)
+    new_sheet_in_sheets_view = screens / "ScreenSheet-005.png"
+    wait_for(lambda: title(window).startswith(prefix + "Saved ScreenSheet-005.png. Copied sheet"),
+             "new sheet saved from the sheets view")
+    assert new_sheet_in_sheets_view.exists()
+    left, top, _, _ = rect()
+    drag((left + 332, top + 46 + header_delta()))
+    wait_for(lambda: not new_sheet_in_sheets_view.exists(), "new sheet immediately appears at the front")
+    stats("1 selected / 3 captures")
+    drag(tile(0))
+    stats("0 selected / 3 captures")
+    action(1)
+    stats("0 selected / 3 captures")
+    action(5)
+    wait_for(lambda: not second.exists() and not older.exists() and not raw_capture.exists(), "generated sweep")
+    stats("0 selected / 1 captures")
+    action(2)
+    stats("0 selected / 3 captures")
     left, top, _, _ = rect()
     drag((left + 336, top + 41 + header_delta()))  # Newest sheet, per-tile delete.
     wait_for(lambda: not new_sheet.exists(), f"{name} single-thumbnail delete")
@@ -290,15 +255,14 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
     action(5)
     wait_for(lambda: not original_sheet.exists() and not old_sheet.exists(), f"{name} all selected sheets delete")
     stats("0 selected / 0 captures")
-    if wpf:
-        for index in (3, 4, 5):  # No sheets: copy, archive and delete are disabled.
-            action(index)
-            stats("0 selected / 0 captures")
-            assert find_window(pid, lambda text: text == "Save screenshot archive") is None
-        action(1)
-        stats("0 selected / 1 captures")
-        action(2)  # No sheets left, so the view switch is now disabled.
-        stats("0 selected / 1 captures")
+    for index in (3, 4, 5):  # No sheets: copy, archive and delete are disabled.
+        action(index)
+        stats("0 selected / 0 captures")
+        assert find_window(pid, lambda text: text == "Save screenshot archive") is None
+    action(1)
+    stats("0 selected / 1 captures")
+    action(2)  # No sheets left, so the view switch is now disabled.
+    stats("0 selected / 1 captures")
     assert photo.exists() and nested_file.exists() and sidecar.exists() and archive.exists(), name
     restored = {}
     for manifest in recovery.glob("*/restore.json"):
@@ -310,8 +274,7 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
             restored[filename] = file
     expected = {first.name, second.name, older.name, raw_capture.name, new_sheet.name,
                 original_sheet.name, old_sheet.name}
-    if new_sheet_in_sheets_view is not None:
-        expected.add(new_sheet_in_sheets_view.name)
+    expected.add(new_sheet_in_sheets_view.name)
     assert expected == set(restored), (name, restored.keys())
     close_manager()
 
