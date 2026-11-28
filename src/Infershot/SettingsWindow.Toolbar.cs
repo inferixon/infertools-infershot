@@ -134,10 +134,18 @@ internal partial class SettingsWindow
         };
         var panel = new StackPanel { Width = 244, Margin = new Thickness(14) };
         var symbol = TextField("StampSymbol", "Stamp symbol", "");
-        symbol.Width = 54;
-        symbol.Margin = new Thickness(8, 0, 4, 0);
-        symbol.VerticalAlignment = VerticalAlignment.Center;
         symbol.TextAlignment = TextAlignment.Center;
+        var symbolSlot = new Grid
+        {
+            Width = 54, Margin = new Thickness(8, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center
+        };
+        var emojiPreview = new Image
+        {
+            Width = 24, Height = 24, IsHitTestVisible = false, Visibility = Visibility.Collapsed
+        };
+        AutomationProperties.SetName(emojiPreview, "Emoji preview");
+        symbolSlot.Children.Add(symbol);
+        symbolSlot.Children.Add(emojiPreview);
         foreach (var key in new[] { "Surface", "Ink", "Chrome", "Accent" })
             dialog.Resources[key] = FindResource(key);
         symbol.Style = (Style)FindResource(typeof(TextBox));
@@ -175,7 +183,7 @@ internal partial class SettingsWindow
         row.Children.Add(import);
         var symbolRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         symbolRow.Children.Add(new TextBlock { Text = "Symbol", VerticalAlignment = VerticalAlignment.Center });
-        symbolRow.Children.Add(symbol);
+        symbolRow.Children.Add(symbolSlot);
         var confirm = new GalleryButton("apply", "Add stamp", () =>
         {
             if (pastedEmoji is { } emoji)
@@ -188,7 +196,13 @@ internal partial class SettingsWindow
         };
         symbol.TextChanged += (_, _) =>
         {
-            pastedEmoji = null;
+            if (pastedEmoji is not null)
+            {
+                pastedEmoji = null;
+                emojiPreview.Source = null;
+                emojiPreview.Visibility = Visibility.Collapsed;
+                symbol.ClearValue(ForegroundProperty);
+            }
             var text = symbol.Text.Trim();
             var first = text[..StringInfo.GetNextTextElementLength(text)];
             if (!ToolbarTool.IsValidSymbol(first)) first = "";
@@ -224,6 +238,9 @@ internal partial class SettingsWindow
                 symbol.Text = text;
                 symbol.CaretIndex = text.Length;
                 pastedEmoji = emoji;
+                symbol.Foreground = Brushes.Transparent;
+                emojiPreview.Source = emoji.Bitmap;
+                emojiPreview.Visibility = Visibility.Visible;
             }
             catch (Exception error) when (error is IOException or FormatException or ArgumentException or
                                           NotSupportedException or System.Runtime.InteropServices.ExternalException)

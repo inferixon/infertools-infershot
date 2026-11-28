@@ -266,6 +266,11 @@ switch ($Action) {
             if (Named $window ("Emoji " + $heart)) { throw 'Emoji appeared in the toolbar before confirmation.' }
             $emojiField = (Named $dialog 'Stamp symbol').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
             if ($emojiField.Current.Value -cne $heart) { throw 'Emoji should stay in the stamp dialog until confirmed.' }
+            $preview = Named $dialog 'Emoji preview'
+            $fieldBounds = (Named $dialog 'Stamp symbol').Current.BoundingRectangle
+            if (!$preview -or $preview.Current.IsOffscreen -or !$fieldBounds.Contains($preview.Current.BoundingRectangle)) {
+                throw 'Emoji preview is missing from inside the symbol field.'
+            }
             Invoke-Control (Named $dialog 'Add stamp')
             [void](Wait-Element { Named $window ("Emoji " + $heart) } 'pasted emoji stamp')
             Apply-Changes 'Applied'
