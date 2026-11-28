@@ -39,13 +39,17 @@ internal partial class SettingsWindow
                 StopRecording();
                 recording = binding;
                 display.Text = binding.IsMouse ? "Click a mouse button…" : "Press a shortcut…";
-            }) { Opacity = 0 };
+            }, glyphSize: 16) { Opacity = 0, IsHitTestVisible = false };
             AutomationProperties.SetAutomationId(gear, "ChangeHotkey_" + key);
             DockPanel.SetDock(gear, Dock.Right);
             field.Children.Add(gear);
             field.Children.Add(display);
             var row = AddRow(page, label, field);
-            void Reveal() => gear.Opacity = row.IsMouseOver ? 1 : 0;
+            void Reveal()
+            {
+                gear.Opacity = row.IsMouseOver ? 1 : 0;
+                gear.IsHitTestVisible = row.IsMouseOver;
+            }
             row.MouseEnter += (_, _) => Reveal();
             row.MouseLeave += (_, _) => Reveal();
         }

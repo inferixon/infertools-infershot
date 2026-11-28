@@ -111,7 +111,7 @@ internal partial class SettingsWindow : Window
         AddRow(look, "Font size (pt)", SliderField(fontSize, "FontSize", "Font size in points"));
         preview = new TextBlock
         {
-            Text = "InferShot · Знімок", Margin = new Thickness(0, 12, 0, 4),
+            Text = "InferShot · Screenshot", Margin = new Thickness(0, 12, 0, 4),
             TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap
         };
         look.Children.Add(preview);

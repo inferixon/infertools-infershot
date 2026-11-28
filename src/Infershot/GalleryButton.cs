@@ -33,14 +33,14 @@ internal sealed class GalleryButton : Button
     private static readonly Brush IconInk = Brush("#9cbad4");
     private readonly Image glyph;
 
-    public GalleryButton(string icon, string label, Action click, int size = 28)
+    public GalleryButton(string icon, string label, Action click, int size = 28, int? glyphSize = null)
     {
         Width = Height = size;
         Cursor = Cursors.Hand;
         Background = Brushes.Transparent;
         BorderThickness = new Thickness(0);
         Template = Skin;
-        glyph = new Image { Width = size - 6, Height = size - 6, Stretch = Stretch.Uniform };
+        glyph = new Image { Width = glyphSize ?? size - 6, Height = glyphSize ?? size - 6, Stretch = Stretch.Uniform };
         Content = glyph;
         SetIcon(icon, label);
         Click += (_, _) => click();

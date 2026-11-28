@@ -135,15 +135,16 @@ internal partial class SettingsWindow
         var panel = new StackPanel { Width = 244, Margin = new Thickness(14) };
         var symbol = TextField("StampSymbol", "Stamp symbol", "");
         symbol.MaxLength = 32;
+        symbol.Width = 54;
+        symbol.Margin = new Thickness(8, 0, 4, 0);
+        symbol.VerticalAlignment = VerticalAlignment.Center;
+        symbol.TextAlignment = TextAlignment.Center;
         foreach (var key in new[] { "Surface", "Ink", "Chrome", "Accent" })
             dialog.Resources[key] = FindResource(key);
         symbol.Style = (Style)FindResource(typeof(TextBox));
-        panel.Children.Add(new TextBlock { Text = "Symbol", Margin = new Thickness(0, 0, 0, 6) });
-        panel.Children.Add(symbol);
         ToolbarTool? imported = null;
-        var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        panel.Children.Add(status);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        var row = new DockPanel();
         var import = new GalleryButton("screenshots", "Import PNG", () =>
         {
             var chooser = new OpenFileDialog { Title = "Import PNG", Filter = "PNG images|*.png" };
@@ -160,16 +161,23 @@ internal partial class SettingsWindow
                                           or UnauthorizedAccessException or NotSupportedException)
             {
                 status.Text = error.Message;
+                status.Visibility = Visibility.Visible;
             }
-        });
-        buttons.Children.Add(import);
+        }, size: 42);
+        DockPanel.SetDock(import, Dock.Right);
+        row.Children.Add(import);
+        var symbolRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        symbolRow.Children.Add(new TextBlock { Text = "Symbol", VerticalAlignment = VerticalAlignment.Center });
+        symbolRow.Children.Add(symbol);
         var confirm = new GalleryButton("apply", "Add stamp", () => dialog.DialogResult = true)
         {
             IsDefault = true, IsEnabled = false
         };
         symbol.TextChanged += (_, _) => confirm.IsEnabled = ToolbarTool.IsValidSymbol(symbol.Text.Trim());
-        buttons.Children.Add(confirm);
-        panel.Children.Add(buttons);
+        symbolRow.Children.Add(confirm);
+        row.Children.Add(symbolRow);
+        panel.Children.Add(row);
+        panel.Children.Add(status);
         dialog.Content = panel;
         dialog.Loaded += (_, _) => symbol.Focus();
         dialog.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) dialog.DialogResult = false; };

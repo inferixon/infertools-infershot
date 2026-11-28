@@ -223,7 +223,7 @@ internal sealed class AnnotationToolbar : Canvas
                 break;
             case Tool.Erase:
                 drawing.DrawGeometry(null, AnnotationInk.Stroke(IconInk, 2),
-                    Geometry.Parse("M7,10 H25 M7,17 H16 M7,24 H14 M20,18 L27,25 M27,18 L20,25"));
+                    Geometry.Parse("M7,14 A10,10 0 0 1 24,10 L27,13 M27,7 V13 H21 M27,20 A10,10 0 0 1 10,24 L7,21 M7,27 V21 H13"));
                 break;
             case Tool.Text:
             case Tool.Question:

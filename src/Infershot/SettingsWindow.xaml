@@ -109,13 +109,12 @@
         <Style x:Key="Badge" TargetType="Control">
             <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
             <Setter Property="Padding" Value="10,5"/>
-            <Setter Property="Cursor" Value="Hand"/>
         </Style>
         <Style TargetType="TabItem" BasedOn="{StaticResource Badge}">
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TabItem">
-                        <Border x:Name="Frame" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2"
+                        <Border x:Name="Frame" Cursor="Hand" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter x:Name="Glyph" ContentSource="Header"/>
                         </Border>
@@ -136,7 +135,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border Background="Transparent" Padding="{TemplateBinding Padding}">
+                        <Border Cursor="Hand" Background="Transparent" Padding="{TemplateBinding Padding}">
                             <ContentPresenter x:Name="Glyph"/>
                         </Border>
                         <ControlTemplate.Triggers>
