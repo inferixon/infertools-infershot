@@ -13,12 +13,15 @@ internal sealed record StampImage(BitmapSource Bitmap, string? RelativePath = nu
     private const int StoredSize = 256;
     private const int ImportSize = 2048;
     private const string PathPrefix = "stamps/";
+    internal const string ImportFilter =
+        "Stamp images|*.png;*.apng;*.svg;*.tif;*.tiff;*.webp;*.ico;*.gif;*.bmp;*.jxr;*.wdp;*.hdp|All files|*.*";
 
     public static StampImage Import(string path)
     {
         using var file = File.OpenRead(path);
-        if (file.Length > MaxFileBytes) throw new FormatException("Choose a PNG smaller than 4 MB.");
-        var bitmap = ReadPng(file, ImportSize);
+        if (file.Length > MaxFileBytes) throw new FormatException("Choose an image no larger than 4 MiB.");
+        var bitmap = Path.GetExtension(path).Equals(".svg", StringComparison.OrdinalIgnoreCase)
+            ? StampSvg.Render(file, StoredSize) : ReadRaster(file);
         var size = Math.Max(bitmap.PixelWidth, bitmap.PixelHeight);
         BitmapSource image = bitmap;
         if (size > StoredSize)
@@ -35,6 +38,18 @@ internal sealed record StampImage(BitmapSource Bitmap, string? RelativePath = nu
         var bytes = buffer.ToArray();
         buffer.Position = 0;
         return new StampImage(ReadPng(buffer, StoredSize), PendingPng: bytes);
+    }
+
+    private static BitmapSource ReadRaster(Stream stream)
+    {
+        var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.None);
+        var frame = decoder is IconBitmapDecoder
+            ? decoder.Frames.MaxBy(icon => (long)icon.PixelWidth * icon.PixelHeight)
+            : decoder.Frames.FirstOrDefault();
+        if (frame is null) throw new FormatException("The image has no frames.");
+        if (frame.PixelWidth is < 1 or > ImportSize || frame.PixelHeight is < 1 or > ImportSize)
+            throw new FormatException($"Image dimensions must be within {ImportSize} × {ImportSize} pixels.");
+        return CopyPixels(frame);
     }
 
     public static StampImage? FromLegacy(string png)
@@ -117,7 +132,7 @@ internal sealed record StampImage(BitmapSource Bitmap, string? RelativePath = nu
         }
     }
 
-    private static BitmapSource ReadPng(Stream stream, int limit)
+    internal static BitmapSource ReadPng(Stream stream, int limit)
     {
         Span<byte> header = stackalloc byte[24];
         stream.ReadExactly(header);
@@ -130,6 +145,11 @@ internal sealed record StampImage(BitmapSource Bitmap, string? RelativePath = nu
             throw new FormatException($"PNG dimensions must be within {limit} × {limit} pixels.");
         stream.Position = 0;
         var frame = new PngBitmapDecoder(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0];
+        return CopyPixels(frame);
+    }
+
+    private static BitmapSource CopyPixels(BitmapSource frame)
+    {
         // A BitmapFrame retains its dispatcher-bound decoder even when frozen.
         BitmapSource bgra = frame.Format == PixelFormats.Bgra32 ? frame
             : new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0);

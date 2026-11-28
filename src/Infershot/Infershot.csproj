@@ -11,9 +11,11 @@
     <ApplicationIcon>../../assets/infershot.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Svg" Version="3.4.8" />
     <EmbeddedResource Include="$(ApplicationIcon)" LogicalName="Infershot.AppIcon" />
     <Resource Include="Fonts/Orbitron.ttf" />
     <None Update="Fonts/OFL-Orbitron.txt" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="ThirdPartyLicenses/*.txt" CopyToPublishDirectory="PreserveNewest" />
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
   </ItemGroup>

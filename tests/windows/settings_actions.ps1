@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory)][int]$AppId,
-    [Parameter(Mandatory)][ValidateSet('Tray','Edit','Invalid','Read','HighQuality','Other','StampOnly','RemoveFirstStamp','RemoveLastStamp','SymbolLimit')][string]$Action,
+    [Parameter(Mandatory)][ValidateSet('Tray','Edit','Invalid','Read','HighQuality','Other','StampOnly','RemoveFirstStamp','RemoveLastStamp','SymbolLimit','ImportFormats')][string]$Action,
     [string]$Folder,
     [string]$StampPath
 )
@@ -201,13 +201,13 @@ function Open-StampDialog {
     Invoke-Control (By-Id 'AddCustomStamp')
     Find-Dialog ("InferShot " + [char]0x2022 + " Custom Stamp")
 }
-function Import-PngStamp {
+function Import-StampImage($Path, $Name) {
     $dialog = Open-StampDialog
-    Invoke-Control (Named $dialog 'Import PNG')
-    $chooser = Find-Dialog 'Import PNG'
-    $stampFile = (Resolve-Path -LiteralPath $StampPath).ProviderPath
+    Invoke-Control (Named $dialog 'Import image')
+    $chooser = Find-Dialog 'Import image'
+    $stampFile = (Resolve-Path -LiteralPath $Path).ProviderPath
     [SettingsMouse]::SubmitFileName([IntPtr]$chooser.Current.NativeWindowHandle, $stampFile)
-    [void](Wait-Element { Named $window 'Stamp fixture badge' } 'imported PNG tool')
+    [void](Wait-Element { Named $window $Name } $Name)
 }
 function Format($Name) {
     $option = Wait-Element { Named $window $Name ([System.Windows.Automation.ControlType]::RadioButton) } $Name
@@ -232,6 +232,13 @@ function Remove-StampDraft($Name) {
 }
 
 switch ($Action) {
+    'ImportFormats' {
+        Page 'Toolbar icons'
+        foreach ($image in Get-ChildItem -LiteralPath $Folder -File) {
+            Import-StampImage $image.FullName ("Stamp " + $image.BaseName)
+        }
+        Apply-Changes 'Applied'
+    }
     'SymbolLimit' {
         Page 'Toolbar icons'
         $dialog = Open-StampDialog
@@ -277,7 +284,7 @@ switch ($Action) {
             throw 'Add color must sit next to the final swatch.'
         }
         $toolbarWidth = $window.Current.BoundingRectangle.Width
-        Import-PngStamp
+        Import-StampImage $StampPath 'Stamp fixture badge'
         $plusAfter = (By-Id 'AddCustomStamp').Current.BoundingRectangle
         $lastAfter = (By-Id 'Tool_erase').Current.BoundingRectangle
         if ($plusAfter.Left -lt $lastAfter.Right -or $plusAfter.Top -ne $lastAfter.Top -or
@@ -335,7 +342,7 @@ switch ($Action) {
         $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue([string][char]0x25C6)
         Invoke-Control (Named $dialog 'Add stamp')
         [void](Wait-Element { Named $window ('Stamp ' + [char]0x25C6) } 'symbol tool')
-        Import-PngStamp
+        Import-StampImage $StampPath 'Stamp fixture badge'
         Apply-Changes 'Applied'
     }
     'Invalid' {

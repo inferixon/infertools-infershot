@@ -271,6 +271,38 @@ def stamp_cleanup(executable, work, fixture):
     print("PASS removal on successful Apply, disabled shared stamp, failed Apply and unrelated file", flush=True)
 
 
+def stamp_formats(executable, work, fixture):
+    profile = work / "image formats profile"
+    images = work / "image input"
+    images.mkdir()
+    raster = Image.new("RGBA", (512, 256), (0, 0, 0, 0))
+    raster.paste((240, 40, 80, 128), (128, 64, 384, 192))
+    raster.save(images / "tiff.tif")
+    raster.save(images / "gif.gif")
+    raster.save(images / "webp.webp", lossless=True)
+    icon = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    icon.paste((240, 40, 80, 128), (16, 16, 48, 48))
+    icon.save(images / "ico.ico", sizes=[(16, 16), (32, 32), (64, 64)])
+    (images / "vector.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 32">'
+        '<rect x="16" y="8" width="32" height="16" fill="#f02850" fill-opacity=".5"/></svg>', encoding="utf-8")
+    with running(executable, profile, work / "stamp-formats.log", setup=True) as process:
+        settings_action(fixture, process, "ImportFormats", folder=images)
+        config = profile / "Infershot" / "config.json"
+        stamps = json.loads(config.read_text(encoding="utf-8"))["toolbar"]["custom_stamps"]
+        by_name = {stamp["name"]: stamp["path"] for stamp in stamps.values()}
+        assert set(by_name) == {"Stamp tiff", "Stamp gif", "Stamp ico", "Stamp vector", "Stamp webp"}
+        for name, path in by_name.items():
+            with Image.open(config.parent / path) as exported:
+                assert exported.format == "PNG", name
+                rgba = exported.convert("RGBA")
+                assert rgba.size == ((64, 64) if name == "Stamp ico" else (256, 128)), (name, rgba.size)
+                assert rgba.getpixel((0, 0))[3] == 0, name
+                alpha = rgba.getpixel((rgba.width // 2, rgba.height // 2))[3]
+                assert alpha == 255 if name == "Stamp gif" else 124 <= alpha <= 132, (name, alpha)
+    print("PASS TIFF, GIF, ICO, WebP and viewBox SVG import to PNG with transparency", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("exe", type=Path)
@@ -287,6 +319,7 @@ def main():
     try:
         stamp_migration(args.exe.resolve(), args.work_dir.resolve())
         stamp_cleanup(args.exe.resolve(), args.work_dir.resolve(), fixture)
+        stamp_formats(args.exe.resolve(), args.work_dir.resolve(), fixture)
         exercise(args.exe.resolve(), args.work_dir.resolve(), fixture)
     finally:
         fixture.destroy()

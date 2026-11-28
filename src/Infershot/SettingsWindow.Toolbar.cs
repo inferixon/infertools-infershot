@@ -144,9 +144,9 @@ internal partial class SettingsWindow
         ToolbarTool? imported = null;
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
         var row = new DockPanel();
-        var import = new GalleryButton("screenshots", "Import PNG", () =>
+        var import = new GalleryButton("screenshots", "Import image", () =>
         {
-            var chooser = new OpenFileDialog { Title = "Import PNG", Filter = "PNG images|*.png" };
+            var chooser = new OpenFileDialog { Title = "Import image", Filter = StampImage.ImportFilter };
             if (chooser.ShowDialog(dialog) != true) return;
             try
             {

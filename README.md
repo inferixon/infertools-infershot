@@ -9,9 +9,15 @@ and adds colored annotations before saving a selected region.
 The C#/WPF build runs on Windows 11. The self-contained x64 package includes
 the .NET Desktop Runtime. Open Settings from the tray icon or Start menu.
 
-PNG toolbar stamps are stored in `%LOCALAPPDATA%\Infershot\stamps\`. The user
-configuration records their IDs, display names and relative paths. InferShot
-moves previously embedded PNGs to this folder at startup.
+Custom image stamps import PNG/APNG, TIFF, GIF, ICO, BMP and other formats with an
+installed Windows imaging codec, including WebP and JPEG XR where available.
+Multi-frame images use the first frame. ICO uses its largest image. Self-contained
+SVG icons with paths and shapes render locally via [SVG.NET](https://github.com/svg-net/SVG).
+SVG references to external resources, embedded images, filters and symbol reuse
+are unsupported. Imports are stored as PNGs up to 256 pixels on the longest edge
+in `%LOCALAPPDATA%\Infershot\stamps\`, with their transparency preserved.
+The user configuration records their IDs, names and relative paths. Previously
+embedded PNGs are migrated at startup.
 
 The interface bundles [Orbitron](https://github.com/google/fonts/tree/main/ofl/orbitron)
 under the [SIL Open Font License](src/Infershot/Fonts/OFL-Orbitron.txt).
