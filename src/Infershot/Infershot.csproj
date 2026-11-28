@@ -11,6 +11,7 @@
     <ApplicationIcon>../../assets/infershot.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Emoji.Wpf" Version="0.3.4" />
     <PackageReference Include="Svg" Version="3.4.8" />
     <EmbeddedResource Include="$(ApplicationIcon)" LogicalName="Infershot.AppIcon" />
     <Resource Include="Fonts/Orbitron.ttf" />

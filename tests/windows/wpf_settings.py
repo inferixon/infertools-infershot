@@ -313,15 +313,20 @@ def clipboard_stamp(executable, work, fixture):
         settings_action(fixture, process, "PasteImageStamp", stamp=fixture_png)
         config = profile / "Infershot" / "config.json"
         stamps = json.loads(config.read_text(encoding="utf-8"))["toolbar"]["custom_stamps"]
-        assert len(stamps) == 1
-        stamp = next(iter(stamps.values()))
-        assert stamp["name"] == "Pasted image"
-        with Image.open(config.parent / stamp["path"]) as exported:
+        paths_by_name = {stamp["name"]: stamp["path"] for stamp in stamps.values()}
+        assert set(paths_by_name) == {"Pasted image", "Emoji \u2764\ufe0f"}
+        with Image.open(config.parent / paths_by_name["Pasted image"]) as exported:
             rgba = exported.convert("RGBA")
             assert rgba.size == (256, 128)
             assert rgba.getpixel((0, 0))[3] == 0
             assert rgba.getpixel((128, 64))[3] == 128
-    print("PASS Ctrl+V image stamp, alpha, PNG persistence and plain text fallback", flush=True)
+        with Image.open(config.parent / paths_by_name["Emoji \u2764\ufe0f"]) as exported:
+            rgba = exported.convert("RGBA")
+            assert max(rgba.size) == 256
+            assert rgba.getchannel("A").getextrema() == (0, 255)
+            assert any(r > 180 and r > g + 70 and r > b + 70 and a == 255
+                       for _, (r, g, b, a) in rgba.getcolors(rgba.width * rgba.height))
+    print("PASS Ctrl+V image and Unicode emoji stamps, alpha, PNG persistence and plain text fallback", flush=True)
 
 
 def main():

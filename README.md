@@ -18,8 +18,9 @@ are unsupported. Imports are stored as PNGs up to 256 pixels on the longest edge
 in `%LOCALAPPDATA%\Infershot\stamps\`, with their transparency preserved.
 The user configuration records their IDs, names and relative paths. Previously
 embedded PNGs are migrated at startup.
-To use a copied image as a stamp, open **Add custom stamp**, press **Ctrl+V**,
-then apply the Settings changes. The clipboard must contain image data.
+To use a copied image or a single Unicode emoji as a stamp, open **Add custom
+stamp**, press **Ctrl+V**, then apply the Settings changes. InferShot renders
+Unicode emoji using the Windows color emoji font.
 
 The interface bundles [Orbitron](https://github.com/google/fonts/tree/main/ofl/orbitron)
 under the [SIL Open Font License](src/Infershot/Fonts/OFL-Orbitron.txt).

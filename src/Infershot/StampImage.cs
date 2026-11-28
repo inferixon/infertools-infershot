@@ -25,9 +25,8 @@ internal sealed record StampImage(BitmapSource Bitmap, string? RelativePath = nu
         return Encode(bitmap);
     }
 
-    internal static StampImage? PasteImage()
+    internal static StampImage? PasteImage(IDataObject? data)
     {
-        var data = Clipboard.GetDataObject();
         // Browsers can provide PNG alongside a Windows bitmap. Prefer PNG to retain alpha.
         if (data?.GetData("PNG", autoConvert: false) is Stream png)
         {
@@ -41,6 +40,26 @@ internal sealed record StampImage(BitmapSource Bitmap, string? RelativePath = nu
         if (data?.GetData(DataFormats.Bitmap) is not BitmapSource bitmap) return null;
         CheckImportDimensions(bitmap);
         return Encode(CopyPixels(bitmap));
+    }
+
+    internal static StampImage? FromEmoji(string text)
+    {
+        if ((text.Length == 1 && char.IsAscii(text[0])) || !ToolbarTool.IsValidSymbol(text) ||
+            !Emoji.Wpf.EmojiData.LookupByText.ContainsKey(text)) return null;
+
+        var glyph = new DrawingImage();
+        Emoji.Wpf.Image.SetSource(glyph, text);
+        if (!(glyph.Width > 0 && glyph.Height > 0)) return null;
+
+        var scale = StoredSize / Math.Max(glyph.Width, glyph.Height);
+        var width = Math.Clamp((int)Math.Round(glyph.Width * scale), 1, StoredSize);
+        var height = Math.Clamp((int)Math.Round(glyph.Height * scale), 1, StoredSize);
+        var visual = new DrawingVisual();
+        using (var drawing = visual.RenderOpen())
+            drawing.DrawImage(glyph, new Rect(0, 0, width, height));
+        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        return Encode(bitmap);
     }
 
     private static StampImage Encode(BitmapSource bitmap)

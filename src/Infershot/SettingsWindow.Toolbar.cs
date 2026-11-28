@@ -203,9 +203,17 @@ internal partial class SettingsWindow
             if (e.Key != Key.V || Keyboard.Modifiers != ModifierKeys.Control) return;
             try
             {
-                if (StampImage.PasteImage() is not { } image) return;
+                var data = Clipboard.GetDataObject();
+                if (StampImage.PasteImage(data) is { } image)
+                {
+                    e.Handled = true;
+                    AcceptImage(image, "Pasted image");
+                    return;
+                }
+                var text = (data?.GetData(DataFormats.UnicodeText) as string)?.Trim();
+                if (text is null || StampImage.FromEmoji(text) is not { } emoji) return;
                 e.Handled = true;
-                AcceptImage(image, "Pasted image");
+                AcceptImage(emoji, $"Emoji {text}");
             }
             catch (Exception error) when (error is IOException or FormatException or ArgumentException or
                                           NotSupportedException or System.Runtime.InteropServices.ExternalException)

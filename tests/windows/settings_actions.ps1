@@ -256,6 +256,14 @@ switch ($Action) {
             $sequence = [SettingsMouse]::GetClipboardSequenceNumber()
             Send-Keys @(0x11, 0x56)
             [void](Wait-Element { Named $window 'Pasted image' } 'pasted image stamp')
+            $dialog = Open-StampDialog
+            $heart = [string][char]0x2764 + [char]0xFE0F
+            [System.Windows.Clipboard]::SetText($heart)
+            $sequence = [SettingsMouse]::GetClipboardSequenceNumber()
+            [void][SettingsMouse]::SetForegroundWindow([IntPtr]$dialog.Current.NativeWindowHandle)
+            (Named $dialog 'Stamp symbol').SetFocus()
+            Send-Keys @(0x11, 0x56)
+            [void](Wait-Element { Named $window ("Emoji " + $heart) } 'pasted emoji stamp')
             Apply-Changes 'Applied'
         } finally {
             if ($null -ne $sequence -and [SettingsMouse]::GetClipboardSequenceNumber() -eq $sequence) {
