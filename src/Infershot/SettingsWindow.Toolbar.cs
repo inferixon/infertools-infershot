@@ -142,6 +142,7 @@ internal partial class SettingsWindow
             dialog.Resources[key] = FindResource(key);
         symbol.Style = (Style)FindResource(typeof(TextBox));
         ToolbarTool? imported = null;
+        StampImage? pastedEmoji = null;
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
         void AcceptImage(StampImage image, string name)
         {
@@ -175,12 +176,19 @@ internal partial class SettingsWindow
         var symbolRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         symbolRow.Children.Add(new TextBlock { Text = "Symbol", VerticalAlignment = VerticalAlignment.Center });
         symbolRow.Children.Add(symbol);
-        var confirm = new GalleryButton("apply", "Add stamp", () => dialog.DialogResult = true)
+        var confirm = new GalleryButton("apply", "Add stamp", () =>
+        {
+            if (pastedEmoji is { } emoji)
+                AcceptImage(emoji, $"Emoji {symbol.Text}");
+            else
+                dialog.DialogResult = true;
+        })
         {
             IsDefault = true, IsEnabled = false
         };
         symbol.TextChanged += (_, _) =>
         {
+            pastedEmoji = null;
             var text = symbol.Text.Trim();
             var first = text[..StringInfo.GetNextTextElementLength(text)];
             if (!ToolbarTool.IsValidSymbol(first)) first = "";
@@ -213,7 +221,9 @@ internal partial class SettingsWindow
                 var text = (data?.GetData(DataFormats.UnicodeText) as string)?.Trim();
                 if (text is null || StampImage.FromEmoji(text) is not { } emoji) return;
                 e.Handled = true;
-                AcceptImage(emoji, $"Emoji {text}");
+                symbol.Text = text;
+                symbol.CaretIndex = text.Length;
+                pastedEmoji = emoji;
             }
             catch (Exception error) when (error is IOException or FormatException or ArgumentException or
                                           NotSupportedException or System.Runtime.InteropServices.ExternalException)

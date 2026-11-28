@@ -263,6 +263,10 @@ switch ($Action) {
             [void][SettingsMouse]::SetForegroundWindow([IntPtr]$dialog.Current.NativeWindowHandle)
             (Named $dialog 'Stamp symbol').SetFocus()
             Send-Keys @(0x11, 0x56)
+            if (Named $window ("Emoji " + $heart)) { throw 'Emoji appeared in the toolbar before confirmation.' }
+            $emojiField = (Named $dialog 'Stamp symbol').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+            if ($emojiField.Current.Value -cne $heart) { throw 'Emoji should stay in the stamp dialog until confirmed.' }
+            Invoke-Control (Named $dialog 'Add stamp')
             [void](Wait-Element { Named $window ("Emoji " + $heart) } 'pasted emoji stamp')
             Apply-Changes 'Applied'
         } finally {
