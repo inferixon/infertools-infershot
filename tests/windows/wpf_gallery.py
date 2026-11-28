@@ -105,9 +105,10 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
         _, _, right, bottom = rect()
         if wpf:
             index -= int(index >= 2)
-        bar_width = 182 if wpf else 216
+        stride = 40 if wpf else 34
+        bar_width = 212 if wpf else 216
         gap = 12 if index >= (2 if wpf else 3) else 0
-        point = (right - 8 - bar_width + 17 + index * 34 + gap, bottom - 20)
+        point = (right - 8 - bar_width + stride // 2 + index * stride + gap, bottom - (23 if wpf else 20))
         drag(point)
         return point
 

@@ -9,7 +9,7 @@ namespace Infershot;
 
 internal sealed class AnnotationToolbar : Canvas
 {
-    private const int ButtonSize = 34;
+    internal const int ButtonSize = 34;
     private const int Gap = 8;
     private static readonly Brush IconInk = Brush("#96bfdf");
     private static readonly Brush BorderInk = Brush("#70465b70");

@@ -132,12 +132,12 @@ internal partial class SettingsWindow
             SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
             Background = (Brush)FindResource("Shell"), Foreground = Foreground, FontFamily = FontFamily, FontSize = FontSize
         };
-        var panel = new StackPanel { Width = 184, Margin = new Thickness(14) };
+        var panel = new StackPanel { Width = 212, Margin = new Thickness(0, 14, 0, 14) };
         var symbol = TextField("StampSymbol", "Stamp symbol", "");
         symbol.TextAlignment = TextAlignment.Center;
         var symbolSlot = new Grid
         {
-            Width = 54, Margin = new Thickness(0, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center
+            Width = 54, VerticalAlignment = VerticalAlignment.Center
         };
         var emojiPreview = new Image
         {
@@ -151,7 +151,10 @@ internal partial class SettingsWindow
         symbol.Style = (Style)FindResource(typeof(TextBox));
         ToolbarTool? imported = null;
         StampImage? pastedEmoji = null;
-        var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        var status = new TextBlock
+        {
+            Margin = new Thickness(14, 0, 14, 0), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed
+        };
         void AcceptImage(StampImage image, string name)
         {
             imported = new ToolbarTool(Tool.CustomStamp, $"stamp_{Guid.NewGuid():N}", name, Image: image);
@@ -178,7 +181,6 @@ internal partial class SettingsWindow
                 ShowImportError(error);
             }
         }, size: 42);
-        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
         var confirm = new GalleryButton("apply", "Add stamp", () =>
         {
             if (pastedEmoji is { } emoji)
@@ -208,9 +210,16 @@ internal partial class SettingsWindow
             }
             confirm.IsEnabled = first.Length > 0;
         };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal };
+        actions.Children.Add(confirm);
+        actions.Children.Add(import);
+        var row = new Grid();
+        for (var column = 0; column < 5; column++)
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = column % 2 == 0 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+        Grid.SetColumn(symbolSlot, 1);
+        Grid.SetColumn(actions, 3);
         row.Children.Add(symbolSlot);
-        row.Children.Add(confirm);
-        row.Children.Add(import);
+        row.Children.Add(actions);
         panel.Children.Add(row);
         panel.Children.Add(status);
         dialog.Content = panel;

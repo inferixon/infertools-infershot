@@ -17,7 +17,7 @@ internal sealed class GalleryWindow : Window
     private static readonly Brush Edge = GalleryButton.Brush("#505967");
     private static readonly Brush SelectedEdge = GalleryButton.Brush("#9cbad4");
     private static readonly Brush Muted = GalleryButton.Brush("#9ca8b8");
-    private const int BodyChromeHeight = 86;
+    private const int BodyChromeHeight = 30 + 2 * AnnotationToolbar.ButtonSize;
     // The tile border indicates selection. WPF's focus visual handles keyboard navigation.
     private static readonly ControlTemplate TileSkin = GalleryButton.ButtonSkin();
 
@@ -179,7 +179,10 @@ internal sealed class GalleryWindow : Window
 
     private static GalleryButton Add(Panel parent, string icon, string name, Action action, int gap = 3)
     {
-        var button = new GalleryButton(icon, name, action) { Margin = new Thickness(gap, 0, 3, 0) };
+        var button = new GalleryButton(icon, name, action, size: AnnotationToolbar.ButtonSize)
+        {
+            Margin = new Thickness(gap, 0, 3, 0)
+        };
         parent.Children.Add(button);
         return button;
     }

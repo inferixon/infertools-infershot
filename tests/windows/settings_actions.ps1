@@ -239,11 +239,16 @@ switch ($Action) {
         $dialog = Open-StampDialog
         $symbol = Named $dialog 'Stamp symbol'
         $symbolBounds = $symbol.Current.BoundingRectangle
+        $confirmBounds = (Named $dialog 'Add stamp').Current.BoundingRectangle
         $importBounds = (Named $dialog 'Import image').Current.BoundingRectangle
-        $gap = $importBounds.Left - $symbolBounds.Right
-        if ((Named $dialog 'Symbol') -or $gap -lt 0 -or $gap -gt $symbolBounds.Width -or
+        $dialogBounds = $dialog.Current.BoundingRectangle
+        $gap = $confirmBounds.Left - $symbolBounds.Right
+        $left = $symbolBounds.Left - $dialogBounds.Left
+        $right = $dialogBounds.Right - $importBounds.Right
+        if ((Named $dialog 'Symbol') -or $gap -le 0 -or
+            [Math]::Abs($left - $right) -gt 2 -or [Math]::Abs($left - $gap) -gt $symbolBounds.Width / 4 -or
             $importBounds.Top -ge $symbolBounds.Bottom -or $importBounds.Bottom -le $symbolBounds.Top) {
-            throw 'The stamp dialog should have a compact, unlabeled control row.'
+            throw "Expected equal spacing around the stamp field and actions. Measured left/middle/right: $left/$gap/$right."
         }
         $readSymbol = $symbol.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
         $prior = [System.Windows.Clipboard]::GetDataObject()
