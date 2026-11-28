@@ -10,9 +10,6 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $compiler = Get-Item -LiteralPath $InnoCompiler
-if ($compiler.VersionInfo.FileVersionRaw -ne [version]'6.7.4.0') {
-    throw 'Use Inno Setup 6.7.4 to build the installer.'
-}
 $version = (Get-Content -LiteralPath (Join-Path $repo 'VERSION') -Raw).Trim()
 if ($version -notmatch '^\d+\.\d+\.\d+$') {
     throw 'VERSION must contain a major.minor.patch version.'

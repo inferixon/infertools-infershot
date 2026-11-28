@@ -1,3 +1,7 @@
+#if PREPROCVER != 0x06070400
+  #error Use Inno Setup 6.7.4 to build the installer.
+#endif
+
 #define AppName "InferShot"
 #define AppPublisher "inferixon"
 #define AppUrl "https://github.com/inferixon/infertools-infershot"
@@ -14,6 +18,7 @@ VersionInfoVersion={#AppVersion}
 VersionInfoProductVersion={#AppVersion}
 DefaultDirName={localappdata}\Programs\{#AppName}
 DefaultGroupName={#AppName}
+SetupIconFile=..\assets\infershot.ico
 UninstallDisplayIcon={app}\Infershot.exe
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
