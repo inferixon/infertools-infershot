@@ -1,0 +1,59 @@
+<Window x:Class="Infershot.HelpWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="720" Height="650" WindowStartupLocation="CenterScreen" WindowStyle="None"
+        ResizeMode="NoResize" ShowInTaskbar="False" UseLayoutRounding="True"
+        Background="#171A21" Foreground="#EEF2F7" FontSize="13">
+    <Window.Resources>
+        <Style x:Key="GuideText" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="LineHeight" Value="23"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
+        <Style x:Key="SectionTitle" TargetType="TextBlock" BasedOn="{StaticResource GuideText}">
+            <Setter Property="FontSize" Value="17"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#9CBAD4"/>
+            <Setter Property="Margin" Value="0,14,0,10"/>
+        </Style>
+    </Window.Resources>
+    <Border BorderThickness="1" BorderBrush="#505967">
+        <DockPanel KeyboardNavigation.TabNavigation="Cycle">
+            <Grid DockPanel.Dock="Top" Background="#505967">
+                <Border x:Name="HeadingSlot" Margin="8,0,32,0" Background="Transparent"
+                        MouseLeftButtonDown="DragHeader"/>
+                <Border x:Name="CloseSlot" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,0"/>
+            </Grid>
+            <ScrollViewer x:Name="Guide" VerticalScrollBarVisibility="Hidden"
+                          HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="InferShot guide">
+                <StackPanel Margin="24,6,24,14">
+                    <StackPanel.Resources>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource GuideText}"/>
+                    </StackPanel.Resources>
+                    <TextBlock Style="{StaticResource SectionTitle}" AutomationProperties.HeadingLevel="Level1">Introduction</TextBlock>
+                    <TextBlock>Use InferShot to report a bug, review code, or give design feedback. Point to a broken control, mark a missing element, or show where spacing needs to change.</TextBlock>
+                    <TextBlock>Capture and annotate in the same frame. Your marks and comments are saved with the screenshot, ready to paste into a ticket or share with a teammate.</TextBlock>
+
+                    <TextBlock Style="{StaticResource SectionTitle}" AutomationProperties.HeadingLevel="Level1">Capture and annotate</TextBlock>
+                    <TextBlock x:Name="CaptureKeys"/>
+                    <TextBlock>Choose a color and width before drawing. Drag with Freehand. With Line, Arrow, Double Arrow, or Rectangle, drag or click two points. Click to place an X, question mark, repair stamp, or custom stamp. Drag to size it.</TextBlock>
+                    <TextBlock x:Name="MouseKeys"/>
+                    <TextBlock>Choose <Bold>T</Bold> and click to use the configured text size, or drag a taller box for larger text. Press <Bold>Enter</Bold> for a new line and <Bold>Ctrl+Enter</Bold> to place the comment.</TextBlock>
+                    <TextBlock x:Name="EditKeys"/>
+
+                    <TextBlock Style="{StaticResource SectionTitle}" AutomationProperties.HeadingLevel="Level1">Screenshot Manager</TextBlock>
+                    <TextBlock x:Name="ManagerKey"/>
+                    <TextBlock>Switch between screenshots and sheets. Click a thumbnail to select it, or click again to deselect it. Use Select all to select or clear the current view. Hover over a thumbnail for its own Copy and Delete actions.</TextBlock>
+                    <TextBlock>Select images, then use <Bold>Copy sheet</Bold> to combine them, save a numbered ScreenSheet file, and copy it to the clipboard. Use <Bold>Save ZIP archive</Bold> to export the selected files together.</TextBlock>
+                    <TextBlock>The bottom trash button moves a partial selection to recovery. With everything or nothing selected, it clears generated files of the current type. Recovery files are in %LOCALAPPDATA%\Infershot\Trash.</TextBlock>
+
+                    <TextBlock Style="{StaticResource SectionTitle}" AutomationProperties.HeadingLevel="Level1">Settings</TextBlock>
+                    <TextBlock>Right-click the tray icon and choose <Bold>Settings</Bold>. In <Bold>Capture</Bold>, choose the output folder, PNG or JPEG, and adjust JPEG quality.</TextBlock>
+                    <TextBlock>In <Bold>Hotkeys</Bold>, hover over an action, click its gear, and enter the new key or mouse combination. Capture and Manager use PrintScreen with optional modifiers. In <Bold>Appearance</Bold>, choose the annotation font and size and check the preview.</TextBlock>
+                    <TextBlock>In <Bold>Toolbar icons</Bold>, click a tool to show or hide it and drag to reorder it. Use the plus button to add a symbol, emoji, or image stamp. Right-click a custom stamp to remove it. Add color swatches, drag them to reorder, or right-click to remove them.</TextBlock>
+                    <TextBlock>Click the <Bold>Apply</Bold> checkmark to save changes for your Windows account. New captures use the saved settings immediately.</TextBlock>
+                </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
+    </Border>
+</Window>

@@ -13,6 +13,7 @@ internal sealed class TrayIcon : IDisposable
     private readonly Drawing.Icon icon;
     private readonly HwndSource window;
     private readonly Action settings;
+    private readonly Action help;
     private readonly Action exit;
     private readonly Action<string> trace;
     private readonly uint taskbarCreated;
@@ -20,9 +21,10 @@ internal sealed class TrayIcon : IDisposable
     private NotificationData data;
     private bool menuOpen;
 
-    public TrayIcon(Action openSettings, Action exit, Action<string> trace)
+    public TrayIcon(Action openSettings, Action openHelp, Action exit, Action<string> trace)
     {
         settings = openSettings;
+        help = openHelp;
         this.exit = exit;
         this.trace = trace;
         icon = CreateIcon();
@@ -98,6 +100,7 @@ internal sealed class TrayIcon : IDisposable
             menu = CreatePopupMenu();
             if (menu == 0) return;
             AppendMenu(menu, 0, 1, "Settings");
+            AppendMenu(menu, 0, 3, "Help");
             AppendMenu(menu, 0, 2, "Exit");
             Native.FocusWindow(window.Handle);
             command = TrackPopupMenuEx(menu, 0x0182, cursor.X, cursor.Y, window.Handle, 0);
@@ -111,6 +114,7 @@ internal sealed class TrayIcon : IDisposable
         trace($"tray menu command {command}");
         if (command == 1) settings();
         else if (command == 2) exit();
+        else if (command == 3) help();
         else Notify(3, ref data);
     }
 

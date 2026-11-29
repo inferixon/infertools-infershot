@@ -4,6 +4,9 @@ InferShot is a Windows 11 screenshot tool for code review, design feedback,
 and bug reports. Press **PrintScreen**, select a region, and mark up what needs
 attention before you save or share it.
 
+Right-click the InferShot tray icon and choose **Help** for the in-app guide
+to capture, annotation, Screenshot Manager, and Settings.
+
 ![Code review example inside the InferShot capture frame with the annotation toolbar visible](assets/infershot-qa-demo.png)
 
 ## Capture and annotate

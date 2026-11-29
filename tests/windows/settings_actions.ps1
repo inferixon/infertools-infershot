@@ -1,8 +1,9 @@
 param(
     [Parameter(Mandatory)][int]$AppId,
-    [Parameter(Mandatory)][ValidateSet('Tray','Edit','Invalid','Read','HighQuality','Other','StampOnly','RemoveFirstStamp','RemoveLastStamp','SymbolLimit','ImportFormats','PasteImageStamp')][string]$Action,
+    [Parameter(Mandatory)][ValidateSet('Tray','Help','Edit','Invalid','Read','HighQuality','Other','StampOnly','RemoveFirstStamp','RemoveLastStamp','SymbolLimit','ImportFormats','PasteImageStamp')][string]$Action,
     [string]$Folder,
-    [string]$StampPath
+    [string]$StampPath,
+    [string]$CaptureShortcut
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -93,7 +94,7 @@ public static class SettingsMouse {
 '@
 [void][SettingsMouse]::SetProcessDpiAwarenessContext([IntPtr](-4))
 
-if ($Action -eq 'Tray') {
+function Choose-TrayItem([double]$Position) {
 
     $tray = [SettingsMouse]::FindNamedWindow([IntPtr]::Zero, 'InferShot Tray')
     [uint32]$owner = 0
@@ -126,12 +127,57 @@ if ($Action -eq 'Tray') {
         [uint32]$owner = 0
         if ($handle -ne [IntPtr]::Zero) { [void][SettingsMouse]::GetWindowThreadProcessId($handle, [ref]$owner) }
         if ($owner -eq $AppId -and [SettingsMouse]::IsWindowVisible($handle)) { $handle }
-    } 'InferShot tray Settings command'
+    } 'InferShot tray menu'
     Start-Sleep -Milliseconds 120
     $bounds = New-Object SettingsMouse+Rect
     if (-not [SettingsMouse]::GetWindowRect($menuHandle, [ref]$bounds)) { throw 'Unable to locate the tray menu.' }
-    Click-At (($bounds.Left + $bounds.Right) / 2) ($bounds.Top + ($bounds.Bottom - $bounds.Top) / 4)
+    Click-At (($bounds.Left + $bounds.Right) / 2) ($bounds.Top + ($bounds.Bottom - $bounds.Top) * $Position)
+}
+
+if ($Action -eq 'Tray') {
+    Choose-TrayItem (1 / 6)
     [void](Find-Settings)
+    return
+}
+
+if ($Action -eq 'Help') {
+    $helpTitle = "InferShot " + [char]0x2022 + " Help"
+    $byProcess = Condition ([System.Windows.Automation.AutomationElement]::ProcessIdProperty) $AppId
+    function Find-HelpWindows {
+        foreach ($candidate in $root.FindAll($children, $byProcess)) {
+            if ($candidate.Current.Name -eq $helpTitle -and !$candidate.Current.IsOffscreen) { $candidate }
+        }
+    }
+    Choose-TrayItem 0.5
+    $help = Wait-Element { Find-HelpWindows } 'visible Help window'
+    foreach ($title in @('Introduction', 'Capture and annotate', 'Screenshot Manager', 'Settings')) {
+        [void](Wait-Element { Named $help $title ([System.Windows.Automation.ControlType]::Text) } $title)
+    }
+    if ($CaptureShortcut) {
+        [void](Wait-Element {
+            foreach ($item in $help.FindAll($descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
+                if ($item.Current.Name.StartsWith("Press $CaptureShortcut, then drag")) { return $item }
+            }
+        } 'Help shows the configured capture shortcut')
+    }
+    $guide = Named $help 'InferShot guide'
+    $scroll = $guide.GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern)
+    $scroll.SetScrollPercent(-1, 100)
+    if ($scroll.Current.VerticalScrollPercent -lt 99) { throw 'Could not scroll to the end of Help.' }
+    $helpHandle = $help.Current.NativeWindowHandle
+    Choose-TrayItem 0.5
+    [void](Wait-Element {
+        $open = @(Find-HelpWindows)
+        if ($open.Count -eq 1 -and $open[0].Current.NativeWindowHandle -eq $helpHandle) { $true }
+    } "same Help window ($helpHandle) after reopening")
+    [void][SettingsMouse]::SetForegroundWindow([IntPtr]$help.Current.NativeWindowHandle)
+    [SettingsMouse]::keybd_event(0x1B, 0, 0, [UIntPtr]::Zero)
+    [SettingsMouse]::keybd_event(0x1B, 0, 2, [UIntPtr]::Zero)
+    [void](Wait-Element { if (!(Find-HelpWindows)) { $true } } 'Help closed by Escape')
+    Choose-TrayItem 0.5
+    $help = Wait-Element { Find-HelpWindows } 'reopened Help window'
+    Invoke-Control (Named $help 'Close' ([System.Windows.Automation.ControlType]::Button))
+    [void](Wait-Element { if (!(Find-HelpWindows)) { $true } } 'Help closed by its Close button')
     return
 }
 

@@ -21,7 +21,7 @@ from wpf_parity import capture_worker_pid, stop_tray
 SETUP_ACTIONS = Path(__file__).with_name("settings_actions.ps1")
 
 
-def settings_action(fixture, process, action, folder=None, stamp=None):
+def settings_action(fixture, process, action, folder=None, stamp=None, capture_shortcut=None):
     command = [
         "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
         "-File", str(SETUP_ACTIONS), "-AppId", str(process.pid), "-Action", action,
@@ -30,6 +30,8 @@ def settings_action(fixture, process, action, folder=None, stamp=None):
         command += ["-Folder", str(folder)]
     if stamp is not None:
         command += ["-StampPath", str(stamp)]
+    if capture_shortcut is not None:
+        command += ["-CaptureShortcut", capture_shortcut]
     with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           creationflags=subprocess.CREATE_NO_WINDOW) as helper:
         try:
@@ -156,6 +158,8 @@ def exercise(executable, work, fixture):
         assert "◆" in stamps.values() and data["hotkeys"]["line_finish"] == "Shift+LeftMouse"
         assert data["hotkeys"]["rectangle"] == "Ctrl+Alt+PrintScreen", data["hotkeys"]["rectangle"]
         assert data["hotkeys"]["screenshot_manager"] == "Ctrl+Shift+PrintScreen", data["hotkeys"]["screenshot_manager"]
+        settings_action(fixture, process, "Help", capture_shortcut="Ctrl+Alt+PrintScreen")
+        print("PASS tray Help, four sections, live shortcut, scrolling and close", flush=True)
         image_entry = next(value for value in stamps.values() if isinstance(value, dict))
         assert set(image_entry) == {"name", "path"} and image_entry["path"].startswith("stamps/")
         with Image.open(config_a.parent / image_entry["path"]) as saved:

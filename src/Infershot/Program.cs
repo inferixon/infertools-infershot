@@ -18,6 +18,7 @@ internal sealed class Program : Application
     private CaptureWorker? overlay;
     private GalleryWindow? gallery;
     private SettingsWindow? setup;
+    private HelpWindow? help;
     private TrayIcon? tray;
     private bool showSettingsOnStartup;
     private long? captureStarted;
@@ -105,7 +106,7 @@ internal sealed class Program : Application
         }
         hook = Native.SetWindowsHookEx(13, hookCallback, Native.GetModuleHandle(0), 0);
         if (hook == 0) throw new Win32Exception();
-        tray = new TrayIcon(OpenSettings, () => { if (setup?.Busy != true) Shutdown(); }, Trace);
+        tray = new TrayIcon(OpenSettings, OpenHelp, () => { if (setup?.Busy != true) Shutdown(); }, Trace);
         Trace("ready");
         if (showSettingsOnStartup) Dispatcher.BeginInvoke(OpenSettings);
     }
@@ -308,8 +309,36 @@ internal sealed class Program : Application
     {
         captureModifiers = settings.Capture.Modifiers;
         galleryModifiers = settings.Manager.Modifiers;
+        help?.ShowShortcuts(settings);
         if (gallery?.Busy == false) gallery.Close();
         Trace("settings applied");
+    }
+
+    private void OpenHelp()
+    {
+        try
+        {
+            var settings = CaptureSettings.Load(configPath);
+            if (help is null)
+            {
+                help = new HelpWindow();
+                help.Closed += (_, _) => help = null;
+            }
+            help.ShowShortcuts(settings with
+            {
+                Capture = settings.Capture with { Modifiers = captureModifiers },
+                Manager = settings.Manager with { Modifiers = galleryModifiers }
+            });
+            help.Topmost = overlay?.IsRunning == true || gallery is not null;
+            help.Show();
+            if (!help.Activate())
+                Native.FocusWindow(new System.Windows.Interop.WindowInteropHelper(help).Handle);
+        }
+        catch (Exception error)
+        {
+            Trace($"help failed: {error.Message}");
+            MessageBox.Show(error.Message, HelpWindow.WindowTitle, MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     private void Trace(string message)
