@@ -14,15 +14,18 @@ internal sealed record StampImage(BitmapSource Bitmap, string? RelativePath = nu
     private const int ImportSize = 2048;
     private const string PathPrefix = "stamps/";
     internal const string ImportFilter =
-        "Stamp images|*.png;*.apng;*.svg;*.tif;*.tiff;*.webp;*.ico;*.gif;*.bmp;*.jxr;*.wdp;*.hdp|All files|*.*";
+        "Stamp images|*.png;*.apng;*.tif;*.tiff;*.webp;*.ico;*.gif;*.bmp;*.jxr;*.wdp;*.hdp|All files|*.*";
 
     public static StampImage Import(string path)
     {
+        var extension = Path.GetExtension(path);
+        if (extension.Equals(".svg", StringComparison.OrdinalIgnoreCase) ||
+            extension.Equals(".svgz", StringComparison.OrdinalIgnoreCase))
+            throw new FormatException("SVG stamps are unavailable. Export the image as PNG and try again.");
+
         using var file = File.OpenRead(path);
         if (file.Length > MaxFileBytes) throw new FormatException("Choose an image no larger than 4 MiB.");
-        var bitmap = Path.GetExtension(path).Equals(".svg", StringComparison.OrdinalIgnoreCase)
-            ? StampSvg.Render(file, StoredSize) : ReadRaster(file);
-        return Encode(bitmap);
+        return Encode(ReadRaster(file));
     }
 
     internal static StampImage? PasteImage(IDataObject? data)

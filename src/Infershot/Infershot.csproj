@@ -14,7 +14,6 @@
     <ApplicationIcon>../../assets/infershot.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Svg" Version="3.4.8" />
     <EmbeddedResource Include="$(ApplicationIcon)" LogicalName="Infershot.AppIcon" />
     <Resource Include="Fonts/Orbitron.ttf" />
     <EmbeddedResource Include="Fonts/NotoColorEmoji.ttf" LogicalName="Infershot.EmojiFont" />
@@ -24,4 +23,23 @@
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
   </ItemGroup>
+  <Target Name="IncludeRuntimeNotices" AfterTargets="ComputeFilesToPublish" Condition="'$(SelfContained)' == 'true'">
+    <ItemGroup>
+      <_CoreRuntimePack Include="@(ResolvedRuntimePack)" Condition="'%(FrameworkName)' == 'Microsoft.NETCore.App'" />
+      <_DesktopRuntimePack Include="@(ResolvedRuntimePack)" Condition="'%(FrameworkName)' == 'Microsoft.WindowsDesktop.App'" />
+      <_RuntimeNotice Include="@(_CoreRuntimePack->'%(PackageDirectory)/LICENSE.TXT')">
+        <RelativePath>ThirdPartyLicenses/Microsoft.NETCore.App-LICENSE.txt</RelativePath>
+      </_RuntimeNotice>
+      <_RuntimeNotice Include="@(_CoreRuntimePack->'%(PackageDirectory)/THIRD-PARTY-NOTICES.TXT')">
+        <RelativePath>ThirdPartyLicenses/Microsoft.NETCore.App-THIRD-PARTY-NOTICES.txt</RelativePath>
+      </_RuntimeNotice>
+      <_RuntimeNotice Include="@(_DesktopRuntimePack->'%(PackageDirectory)/LICENSE')">
+        <RelativePath>ThirdPartyLicenses/Microsoft.WindowsDesktop.App-LICENSE.txt</RelativePath>
+      </_RuntimeNotice>
+      <ResolvedFileToPublish Include="@(_RuntimeNotice)" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+    <Error Condition="'@(_CoreRuntimePack)' == '' Or '@(_DesktopRuntimePack)' == ''"
+           Text="Cannot resolve the runtime packs for the required license notices." />
+    <Error Condition="!Exists('%(_RuntimeNotice.Identity)')" Text="Missing runtime notice: %(_RuntimeNotice.Identity)" />
+  </Target>
 </Project>

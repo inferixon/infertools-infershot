@@ -286,7 +286,7 @@ def stamp_formats(executable, work, fixture):
         config = profile / "Infershot" / "config.json"
         stamps = json.loads(config.read_text(encoding="utf-8"))["toolbar"]["custom_stamps"]
         by_name = {stamp["name"]: stamp["path"] for stamp in stamps.values()}
-        assert set(by_name) == {"Stamp tiff", "Stamp gif", "Stamp ico", "Stamp vector", "Stamp webp"}
+        assert set(by_name) == {"Stamp tiff", "Stamp gif", "Stamp ico", "Stamp webp"}
         for name, path in by_name.items():
             with Image.open(config.parent / path) as exported:
                 assert exported.format == "PNG", name
@@ -295,7 +295,7 @@ def stamp_formats(executable, work, fixture):
                 assert rgba.getpixel((0, 0))[3] == 0, name
                 alpha = rgba.getpixel((rgba.width // 2, rgba.height // 2))[3]
                 assert alpha == 255 if name == "Stamp gif" else 124 <= alpha <= 132, (name, alpha)
-    print("PASS TIFF, GIF, ICO, WebP and viewBox SVG import to PNG with transparency", flush=True)
+    print("PASS visible SVG rejection and transparent TIFF, GIF, ICO and WebP import", flush=True)
 
 
 def clipboard_stamp(executable, work, fixture):
@@ -312,15 +312,17 @@ def clipboard_stamp(executable, work, fixture):
         heart = "Emoji \u2764\ufe0f"
         technologist = "Emoji \U0001f469\U0001f3fd\u200d\U0001f4bb"
         flag = "Emoji \U0001f1fa\U0001f1e6"
-        assert set(paths_by_name) == {"Pasted image", heart, technologist, flag}
-        assert len(set(paths_by_name.values())) == 4
+        lightning = "Emoji \u26a1"
+        assert set(paths_by_name) == {"Pasted image", heart, technologist, flag, lightning, lightning + "\ufe0f"}
+        assert paths_by_name[lightning] == paths_by_name[lightning + "\ufe0f"]
+        assert len(set(paths_by_name.values())) == 5
         with Image.open(config.parent / paths_by_name["Pasted image"]) as exported:
             rgba = exported.convert("RGBA")
             assert rgba.size == (256, 128)
             assert rgba.getpixel((0, 0))[3] == 0
             assert rgba.getpixel((128, 64))[3] == 128
         palettes = {}
-        for name in (heart, technologist, flag):
+        for name in (heart, technologist, flag, lightning):
             with Image.open(config.parent / paths_by_name[name]) as exported:
                 rgba = exported.convert("RGBA")
                 assert 32 <= max(rgba.size) <= 256
@@ -331,7 +333,8 @@ def clipboard_stamp(executable, work, fixture):
         assert any(r > g > b and r - b > 60 for r, g, b in palettes[technologist])
         assert any(b > 150 and b > r + 70 for r, g, b in palettes[flag])
         assert any(r > 180 and g > 165 and b < 100 for r, g, b in palettes[flag])
-    print("PASS Ctrl+V image, heart, skin-tone ZWJ emoji and flag, alpha, PNG persistence and plain text fallback",
+        assert any(r > 180 and g > 130 and b < 130 for r, g, b in palettes[lightning])
+    print("PASS Ctrl+V image, both lightning forms, heart, skin-tone ZWJ emoji and flag, with alpha and PNG persistence",
           flush=True)
 
 

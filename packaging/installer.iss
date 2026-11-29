@@ -52,7 +52,13 @@ Name: "{userdesktop}\InferShot"; Filename: "{app}\Infershot.exe"; Tasks: desktop
 [InstallDelete]
 Type: files; Name: "{app}\Emoji.Wpf.dll"; Check: HasPreviousPayload
 Type: files; Name: "{app}\Stfu.dll"; Check: HasPreviousPayload
+Type: files; Name: "{app}\Typography.GlyphLayout.dll"; Check: HasPreviousPayload
+Type: files; Name: "{app}\Typography.OpenFont.dll"; Check: HasPreviousPayload
+Type: files; Name: "{app}\Svg.dll"; Check: HasPreviousPayload
+Type: files; Name: "{app}\ExCSS.dll"; Check: HasPreviousPayload
 Type: files; Name: "{app}\ThirdPartyLicenses\Emoji.Wpf.txt"; Check: HasPreviousPayload
+Type: files; Name: "{app}\ThirdPartyLicenses\ExCSS.txt"; Check: HasPreviousPayload
+Type: files; Name: "{app}\ThirdPartyLicenses\SVG.NET.txt"; Check: HasPreviousPayload
 Type: files; Name: "{group}\InferShot.lnk"; Tasks: not startmenu; Check: IsExistingInstall
 Type: files; Name: "{group}\InferShot Settings.lnk"; Tasks: not startmenu; Check: IsExistingInstall
 Type: files; Name: "{group}\Uninstall InferShot.lnk"; Tasks: not startmenu; Check: IsExistingInstall

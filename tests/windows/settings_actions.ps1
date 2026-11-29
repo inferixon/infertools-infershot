@@ -248,12 +248,16 @@ function Open-StampDialog {
     Invoke-Control (By-Id 'AddCustomStamp')
     Find-Dialog ("InferShot " + [char]0x2022 + " Custom Stamp")
 }
-function Import-StampImage($Path, $Name) {
+function Submit-StampImage($Path) {
     $dialog = Open-StampDialog
     Invoke-Control (Named $dialog 'Import image')
     $chooser = Find-Dialog 'Import image'
     $stampFile = (Resolve-Path -LiteralPath $Path).ProviderPath
     [SettingsMouse]::SubmitFileName([IntPtr]$chooser.Current.NativeWindowHandle, $stampFile)
+    $dialog
+}
+function Import-StampImage($Path, $Name) {
+    [void](Submit-StampImage $Path)
     [void](Wait-Element { Named $window $Name } $Name)
 }
 function Format($Name) {
@@ -326,6 +330,8 @@ switch ($Action) {
             [void](Wait-Element { Named $window 'Pasted image' } 'pasted image stamp')
             $sampleSequences = @(
                 [string][char]0x2764 + [char]0xFE0F
+                [string][char]0x26A1
+                [string][char]0x26A1 + [char]0xFE0F
                 [char]::ConvertFromUtf32(0x1F469) + [char]::ConvertFromUtf32(0x1F3FD) +
                     [char]0x200D + [char]::ConvertFromUtf32(0x1F4BB)
                 [char]::ConvertFromUtf32(0x1F1FA) + [char]::ConvertFromUtf32(0x1F1E6)
@@ -359,7 +365,12 @@ switch ($Action) {
     }
     'ImportFormats' {
         Page 'Toolbar icons'
-        foreach ($image in Get-ChildItem -LiteralPath $Folder -File) {
+        $vector = Submit-StampImage (Join-Path $Folder 'vector.svg')
+        [void](Wait-Element {
+            Named $vector 'SVG stamps are unavailable. Export the image as PNG and try again.'
+        } 'visible SVG rejection')
+        $vector.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+        foreach ($image in Get-ChildItem -LiteralPath $Folder -File | Where-Object Extension -ne '.svg') {
             Import-StampImage $image.FullName ("Stamp " + $image.BaseName)
         }
         Apply-Changes 'Applied'
