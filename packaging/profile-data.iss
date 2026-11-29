@@ -143,6 +143,7 @@ procedure InitializeTasks;
 var
   I: Integer;
   Arg, Command, Tasks: String;
+  KeepStartMenu, KeepDesktopIcon: Boolean;
 begin
   if TasksInitialized then Exit;
   TasksInitialized := True;
@@ -151,9 +152,19 @@ begin
     Arg := Uppercase(ParamStr(I));
     if (Pos('/TASKS=', Arg) = 1) or (Pos('/MERGETASKS=', Arg) = 1) then Exit;
   end;
-  if GetPreviousData('StartMenuShortcut', 'yes') = 'yes' then Tasks := 'startmenu'
+  if FileExists(ExpandConstant('{app}\Infershot.exe')) then
+  begin
+    KeepStartMenu := FileExists(ExpandConstant('{userprograms}\{#AppName}\InferShot.lnk'));
+    KeepDesktopIcon := FileExists(ExpandConstant('{userdesktop}\InferShot.lnk'));
+  end
+  else
+  begin
+    KeepStartMenu := GetPreviousData('StartMenuShortcut', 'yes') = 'yes';
+    KeepDesktopIcon := GetPreviousData('DesktopShortcut', 'no') = 'yes';
+  end;
+  if KeepStartMenu then Tasks := 'startmenu'
   else Tasks := '!startmenu';
-  if GetPreviousData('DesktopShortcut', 'no') = 'yes' then Tasks := Tasks + ',desktopicon'
+  if KeepDesktopIcon then Tasks := Tasks + ',desktopicon'
   else Tasks := Tasks + ',!desktopicon';
   if RegQueryStringValue(HKCU, '{#StartupKey}', '{#StartupName}', Command) and (Command <> '') then
     Tasks := Tasks + ',startup'
