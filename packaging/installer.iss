@@ -21,6 +21,7 @@ VersionInfoVersion={#AppVersion}
 VersionInfoProductVersion={#AppVersion}
 DefaultDirName={localappdata}\Programs\{#AppName}
 DefaultGroupName={#AppName}
+DisableProgramGroupPage=yes
 SetupIconFile=..\assets\infershot.ico
 UninstallDisplayIcon={app}\Infershot.exe
 PrivilegesRequired=lowest
@@ -34,6 +35,8 @@ RestartApplications=no
 OutputBaseFilename=Infershot-Setup-{#AppVersion}-x64
 
 [Tasks]
+Name: "startmenu"; Description: "Create Start menu shortcuts"
+Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 Name: "startup"; Description: "Start InferShot with Windows"; Flags: unchecked
 
 [Files]
@@ -41,9 +44,17 @@ Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\InferShot"; Filename: "{app}\Infershot.exe"
-Name: "{group}\InferShot Settings"; Filename: "{app}\Infershot.exe"; Parameters: "--settings"
-Name: "{group}\Uninstall InferShot"; Filename: "{uninstallexe}"
+Name: "{group}\InferShot"; Filename: "{app}\Infershot.exe"; Tasks: startmenu
+Name: "{group}\InferShot Settings"; Filename: "{app}\Infershot.exe"; Parameters: "--settings"; Tasks: startmenu
+Name: "{group}\Uninstall InferShot"; Filename: "{uninstallexe}"; Tasks: startmenu
+Name: "{userdesktop}\InferShot"; Filename: "{app}\Infershot.exe"; Tasks: desktopicon
+
+[InstallDelete]
+Type: files; Name: "{group}\InferShot.lnk"; Tasks: not startmenu; Check: IsExistingInstall
+Type: files; Name: "{group}\InferShot Settings.lnk"; Tasks: not startmenu; Check: IsExistingInstall
+Type: files; Name: "{group}\Uninstall InferShot.lnk"; Tasks: not startmenu; Check: IsExistingInstall
+Type: dirifempty; Name: "{group}"; Tasks: not startmenu; Check: IsExistingInstall
+Type: files; Name: "{userdesktop}\InferShot.lnk"; Tasks: not desktopicon; Check: IsExistingInstall
 
 [Registry]
 Root: HKCU; Subkey: "{#StartupKey}"; ValueType: string; ValueName: "{#StartupName}"; ValueData: """{app}\Infershot.exe"""; Tasks: startup; Flags: uninsdeletevalue

@@ -8,7 +8,7 @@ var
   DataChoice: TInputOptionWizardPage;
   IsUpgrade: Boolean;
   RemoveData: Boolean;
-  StartupTaskInitialized: Boolean;
+  TasksInitialized: Boolean;
 
 function ProfileDir: String;
 begin
@@ -122,30 +122,54 @@ begin
   Result := (PageID = DataChoice.ID) and (WizardSilent or IsUpgrade or not HasManagedData);
 end;
 
-procedure InitializeStartupTask;
+function IsExistingInstall: Boolean;
+begin
+  Result := IsUpgrade;
+end;
+
+procedure RegisterPreviousData(PreviousDataKey: Integer);
+begin
+  if WizardIsTaskSelected('startmenu') then
+    SetPreviousData(PreviousDataKey, 'StartMenuShortcut', 'yes')
+  else
+    SetPreviousData(PreviousDataKey, 'StartMenuShortcut', 'no');
+  if WizardIsTaskSelected('desktopicon') then
+    SetPreviousData(PreviousDataKey, 'DesktopShortcut', 'yes')
+  else
+    SetPreviousData(PreviousDataKey, 'DesktopShortcut', 'no');
+end;
+
+procedure InitializeTasks;
 var
   I: Integer;
-  Arg, Command: String;
+  Arg, Command, Tasks: String;
 begin
-  if StartupTaskInitialized then Exit;
-  StartupTaskInitialized := True;
+  if TasksInitialized then Exit;
+  TasksInitialized := True;
   for I := 1 to ParamCount do
   begin
     Arg := Uppercase(ParamStr(I));
     if (Pos('/TASKS=', Arg) = 1) or (Pos('/MERGETASKS=', Arg) = 1) then Exit;
   end;
+  if GetPreviousData('StartMenuShortcut', 'yes') = 'yes' then Tasks := 'startmenu'
+  else Tasks := '!startmenu';
+  if GetPreviousData('DesktopShortcut', 'no') = 'yes' then Tasks := Tasks + ',desktopicon'
+  else Tasks := Tasks + ',!desktopicon';
   if RegQueryStringValue(HKCU, '{#StartupKey}', '{#StartupName}', Command) and (Command <> '') then
-    WizardSelectTasks('startup');
+    Tasks := Tasks + ',startup'
+  else
+    Tasks := Tasks + ',!startup';
+  WizardSelectTasks(Tasks);
 end;
 
 procedure CurPageChanged(PageID: Integer);
 begin
-  if PageID = wpSelectTasks then InitializeStartupTask;
+  if PageID = wpSelectTasks then InitializeTasks;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  InitializeStartupTask;
+  InitializeTasks;
   Result := '';
   if not WizardSilent and not IsUpgrade and (DataChoice.SelectedValueIndex = 1) and
     CheckForMutexes('Local\InferShot.Wpf') then

@@ -81,6 +81,7 @@ its SHA-256.
 
 Setup installs for the current Windows user without requiring administrator
 rights. The default location is `%LOCALAPPDATA%\Programs\InferShot`.
+Start menu shortcuts are selected by default. You can also choose a desktop shortcut.
 
 Updates retain your settings and stamps automatically. If you uninstall and
 later reinstall, Setup offers to reuse the previous settings and stamps or
