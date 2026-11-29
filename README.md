@@ -8,7 +8,7 @@ Right-click the InferShot tray icon and choose **Help** for the in-app guide
 to capture, annotation, Screenshot Manager, and Settings. Press **F1** inside
 an InferShot window to close the open tools and switch to Help.
 
-![Code review example inside the InferShot capture frame with the annotation toolbar visible](assets/infershot-qa-demo.png)
+![Code review in the InferShot capture frame with the annotation toolbar, an active text box, and its input-language badge](assets/infershot-qa-demo.png)
 
 ## Capture and annotate
 
@@ -30,7 +30,7 @@ an InferShot window to close the open tools and switch to Help.
 Start a line with `Ctrl+left-click` and finish with a left click. For an arrow,
 use `Ctrl+right-click` to start and a right click to place the tip.
 
-![Design review example with a spacing measurement, a missing button, and positive feedback](assets/infershot-design-demo.png)
+![Design review in InferShot with the double-arrow tool selected, spacing feedback, a missing button, and a positive note](assets/infershot-design-demo.png)
 
 ## Screenshot Manager
 
@@ -40,7 +40,7 @@ button acts on the current selection. **Copy sheet** also saves a numbered `Scre
 screenshot folder. Deleted images move to
 `%LOCALAPPDATA%\Infershot\Trash` for recovery.
 
-![Screenshot Manager showing demo captures, a selected thumbnail, and the bottom controls](assets/infershot-manager.png)
+![Screenshot Manager with filenames at the top left of each thumbnail and Copy and Delete at the top right of the selected thumbnail on hover](assets/infershot-manager.png)
 
 ## Settings
 
