@@ -8,6 +8,7 @@ var
   DataChoice: TInputOptionWizardPage;
   IsUpgrade: Boolean;
   RemoveData: Boolean;
+  StartupTaskInitialized: Boolean;
 
 function ProfileDir: String;
 begin
@@ -121,8 +122,30 @@ begin
   Result := (PageID = DataChoice.ID) and (WizardSilent or IsUpgrade or not HasManagedData);
 end;
 
+procedure InitializeStartupTask;
+var
+  I: Integer;
+  Arg, Command: String;
+begin
+  if StartupTaskInitialized then Exit;
+  StartupTaskInitialized := True;
+  for I := 1 to ParamCount do
+  begin
+    Arg := Uppercase(ParamStr(I));
+    if (Pos('/TASKS=', Arg) = 1) or (Pos('/MERGETASKS=', Arg) = 1) then Exit;
+  end;
+  if RegQueryStringValue(HKCU, '{#StartupKey}', '{#StartupName}', Command) and (Command <> '') then
+    WizardSelectTasks('startup');
+end;
+
+procedure CurPageChanged(PageID: Integer);
+begin
+  if PageID = wpSelectTasks then InitializeStartupTask;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
+  InitializeStartupTask;
   Result := '';
   if not WizardSilent and not IsUpgrade and (DataChoice.SelectedValueIndex = 1) and
     CheckForMutexes('Local\InferShot.Wpf') then

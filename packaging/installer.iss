@@ -6,6 +6,8 @@
 #define AppGuid "296B8436-E8F6-4CAF-966D-49D2F7C4303B"
 #define AppPublisher "inferixon"
 #define AppUrl "https://github.com/inferixon/infertools-infershot"
+#define StartupKey "Software\Microsoft\Windows\CurrentVersion\Run"
+#define StartupName "InferShot 2"
 
 [Setup]
 AppId={{{#AppGuid}}
@@ -22,6 +24,7 @@ DefaultGroupName={#AppName}
 SetupIconFile=..\assets\infershot.ico
 UninstallDisplayIcon={app}\Infershot.exe
 PrivilegesRequired=lowest
+UsePreviousTasks=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.22000
@@ -43,8 +46,8 @@ Name: "{group}\InferShot Settings"; Filename: "{app}\Infershot.exe"; Parameters:
 Name: "{group}\Uninstall InferShot"; Filename: "{uninstallexe}"
 
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "InferShot 2"; ValueData: """{app}\Infershot.exe"""; Tasks: startup; Flags: uninsdeletevalue
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "InferShot 2"; Tasks: not startup; Flags: deletevalue
+Root: HKCU; Subkey: "{#StartupKey}"; ValueType: string; ValueName: "{#StartupName}"; ValueData: """{app}\Infershot.exe"""; Tasks: startup; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "{#StartupKey}"; ValueType: none; ValueName: "{#StartupName}"; Tasks: not startup; Flags: deletevalue uninsdeletevalue
 
 [Run]
 Filename: "{app}\Infershot.exe"; Description: "Launch InferShot"; Flags: nowait postinstall skipifsilent

@@ -48,6 +48,9 @@ tools and add a custom stamp from a symbol, image, or pasted Unicode emoji.
 Click the stamp dialog's checkmark to add an emoji, then use **Apply** to save
 Settings.
 
+In **Capture**, use **Start with Windows** and **Apply** to change autostart
+for your Windows account. Setup offers the same option during installation.
+
 Each Windows account has its own config at
 `%LOCALAPPDATA%\Infershot\config.json`. Captures go to **Pictures → Screenshots**
 by default.

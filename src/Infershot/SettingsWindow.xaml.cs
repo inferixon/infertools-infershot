@@ -1,4 +1,6 @@
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Security;
 using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Automation;
@@ -23,6 +25,7 @@ internal partial class SettingsWindow : Window
     private readonly RadioButton png;
     private readonly RadioButton jpeg;
     private readonly Slider quality;
+    private readonly RadioButton startupOn;
     private readonly ComboBox font;
     private readonly Slider fontSize;
     private readonly TextBlock preview;
@@ -36,9 +39,10 @@ internal partial class SettingsWindow : Window
 
     private sealed record SettingsDraft(
         (string Folder, string Format, int Quality, string Font, int Points) Fields,
-        Color[] Colors, KeyValuePair<string, string>[] Bindings, ToolbarTool[] Tools, HashSet<string> Enabled)
+        Color[] Colors, KeyValuePair<string, string>[] Bindings, ToolbarTool[] Tools, HashSet<string> Enabled,
+        bool StartWithWindows)
     {
-        public bool Matches(SettingsDraft other) => Fields == other.Fields &&
+        public bool CaptureMatches(SettingsDraft other) => Fields == other.Fields &&
             Colors.SequenceEqual(other.Colors) && Bindings.SequenceEqual(other.Bindings) &&
             Tools.SequenceEqual(other.Tools) && Enabled.SetEquals(other.Enabled);
     }
@@ -97,6 +101,17 @@ internal partial class SettingsWindow : Window
         jpeg.Unchecked += (_, _) => qualityField.IsEnabled = false;
         AddRow(capture, "JPEG quality", qualityField);
 
+        var startup = new StackPanel { Orientation = Orientation.Horizontal };
+        var startupEnabled = WindowsStartup.IsEnabled();
+        var startupOff = new RadioButton { Content = "Off", GroupName = "startup", IsChecked = !startupEnabled };
+        startupOn = new RadioButton { Content = "On", GroupName = "startup", IsChecked = startupEnabled,
+            Margin = new Thickness(5, 0, 0, 0) };
+        AutomationProperties.SetName(startupOff, "Start with Windows off");
+        AutomationProperties.SetName(startupOn, "Start with Windows on");
+        startup.Children.Add(startupOff);
+        startup.Children.Add(startupOn);
+        AddRow(capture, "Start with Windows", startup);
+
         BuildHotkeys(Page("Hotkeys"), settings);
 
         var look = Page("Appearance");
@@ -130,6 +145,8 @@ internal partial class SettingsWindow : Window
         png.Checked += (_, _) => DraftChanged();
         jpeg.Checked += (_, _) => DraftChanged();
         quality.ValueChanged += (_, _) => DraftChanged();
+        startupOn.Checked += (_, _) => DraftChanged();
+        startupOff.Checked += (_, _) => DraftChanged();
         font.AddHandler(TextBox.TextChangedEvent, new TextChangedEventHandler((_, _) => DraftChanged()));
         font.SelectionChanged += (_, _) => DraftChanged();
         fontSize.ValueChanged += (_, _) => DraftChanged();
@@ -341,12 +358,13 @@ internal partial class SettingsWindow : Window
     private SettingsDraft ReadDraft() => new(
         (folder.Text.Trim(), jpeg.IsChecked == true ? "jpg" : "png", (int)quality.Value, font.Text.Trim(), (int)fontSize.Value),
         palette.ToArray(), shortcuts.Select(entry => KeyValuePair.Create(entry.Key, entry.Value.Value)).ToArray(),
-        toolOrder.ToArray(), enabledTools.ToHashSet(StringComparer.OrdinalIgnoreCase));
+        toolOrder.ToArray(), enabledTools.ToHashSet(StringComparer.OrdinalIgnoreCase), startupOn.IsChecked == true);
 
     private void DraftChanged()
     {
         if (savedDraft is null || Busy) return;
-        var dirty = !savedDraft.Matches(ReadDraft());
+        var draft = ReadDraft();
+        var dirty = !savedDraft.CaptureMatches(draft) || savedDraft.StartWithWindows != draft.StartWithWindows;
         if (StatusText.Text == AppliedText)
         {
             if (!dirty) return;
@@ -364,40 +382,27 @@ internal partial class SettingsWindow : Window
 
     private async void Apply()
     {
-        if (Busy || !applyButton.IsEnabled) return;
+        if (Busy || !applyButton.IsEnabled || savedDraft is not { } previous) return;
         var draft = ReadDraft();
         Busy = true;
         Pages.IsEnabled = applyButton.IsEnabled = closeButton.IsEnabled = false;
         ClearStatus();
         try
         {
-            var (pathText, format, compression, fontName, points) = draft.Fields;
-            var output = Environment.ExpandEnvironmentVariables(pathText);
-            if (!Path.IsPathFullyQualified(output)) throw new FormatException("Choose an absolute screenshot folder.");
-            output = Path.GetFullPath(output);
-            if (File.Exists(output)) throw new FormatException("The screenshot path points to a file.");
-            if (fontName.Length == 0) throw new FormatException("Choose an annotation font.");
-            var colors = draft.Colors.Select(value => "#" + value.ToString()[3..]).ToArray();
-            var current = await Task.Run(() => CaptureSettings.Update(path, root =>
+            if (!previous.CaptureMatches(draft))
             {
-                root["save_path"] = output;
-                root["format"] = format;
-                root["quality"] = compression;
-                root["colors"] = new JsonArray(colors.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
-                var text = CaptureSettings.Section(root, "text");
-                text["font_family"] = fontName;
-                text["font_size"] = points;
-                var keys = CaptureSettings.Section(root, "hotkeys");
-                foreach (var (key, binding) in draft.Bindings) keys[key] = binding;
-
-                SaveToolbar(path, root, draft.Tools, draft.Enabled);
-            }, ValidateBindings));
+                var current = await SaveCaptureSettings(draft);
+                savedDraft = draft with { StartWithWindows = previous.StartWithWindows };
+                applied(current);
+            }
+            if (previous.StartWithWindows != draft.StartWithWindows)
+                WindowsStartup.SetEnabled(draft.StartWithWindows);
             savedDraft = draft;
-            applied(current);
             ShowApplied();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or FormatException
-                                      or ArgumentException or NotSupportedException or System.Text.Json.JsonException)
+                                      or ArgumentException or NotSupportedException or System.Text.Json.JsonException
+                                      or SecurityException or COMException)
         {
             StatusText.Foreground = new SolidColorBrush(Color.FromRgb(255, 170, 173));
             StatusText.Text = error.Message;
@@ -409,6 +414,31 @@ internal partial class SettingsWindow : Window
             DraftChanged();
         }
     }
+
+    private Task<CaptureSettings> SaveCaptureSettings(SettingsDraft draft) => Task.Run(() =>
+    {
+        var (pathText, format, compression, fontName, points) = draft.Fields;
+        var output = Environment.ExpandEnvironmentVariables(pathText);
+        if (!Path.IsPathFullyQualified(output)) throw new FormatException("Choose an absolute screenshot folder.");
+        output = Path.GetFullPath(output);
+        if (File.Exists(output)) throw new FormatException("The screenshot path points to a file.");
+        if (fontName.Length == 0) throw new FormatException("Choose an annotation font.");
+        var colors = draft.Colors.Select(value => "#" + value.ToString()[3..]).ToArray();
+        return CaptureSettings.Update(path, root =>
+        {
+            root["save_path"] = output;
+            root["format"] = format;
+            root["quality"] = compression;
+            root["colors"] = new JsonArray(colors.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
+            var text = CaptureSettings.Section(root, "text");
+            text["font_family"] = fontName;
+            text["font_size"] = points;
+            var keys = CaptureSettings.Section(root, "hotkeys");
+            foreach (var (key, binding) in draft.Bindings) keys[key] = binding;
+
+            SaveToolbar(path, root, draft.Tools, draft.Enabled);
+        }, ValidateBindings);
+    });
 
     private void ShowApplied()
     {
