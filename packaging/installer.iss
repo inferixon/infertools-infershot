@@ -50,6 +50,9 @@ Name: "{group}\Uninstall InferShot"; Filename: "{uninstallexe}"; Tasks: startmen
 Name: "{userdesktop}\InferShot"; Filename: "{app}\Infershot.exe"; Tasks: desktopicon
 
 [InstallDelete]
+Type: files; Name: "{app}\Emoji.Wpf.dll"; Check: IsExistingInstall
+Type: files; Name: "{app}\Stfu.dll"; Check: IsExistingInstall
+Type: files; Name: "{app}\ThirdPartyLicenses\Emoji.Wpf.txt"; Check: IsExistingInstall
 Type: files; Name: "{group}\InferShot.lnk"; Tasks: not startmenu; Check: IsExistingInstall
 Type: files; Name: "{group}\InferShot Settings.lnk"; Tasks: not startmenu; Check: IsExistingInstall
 Type: files; Name: "{group}\Uninstall InferShot.lnk"; Tasks: not startmenu; Check: IsExistingInstall
