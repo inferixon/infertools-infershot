@@ -47,6 +47,7 @@ screenshot folder. Deleted images move to
 Open **Settings** from the tray. Set the screenshot folder, format, JPEG quality,
 hotkeys, colors, and annotation font. In **Toolbar icons**, reorder or hide
 tools and add a custom stamp from a symbol, image, or pasted Unicode emoji.
+Pasted Unicode emoji use the bundled Noto Color Emoji artwork offline.
 Click the stamp dialog's checkmark to add an emoji, then use **Apply** to save
 Settings.
 

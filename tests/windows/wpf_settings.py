@@ -309,19 +309,30 @@ def clipboard_stamp(executable, work, fixture):
         config = profile / "Infershot" / "config.json"
         stamps = json.loads(config.read_text(encoding="utf-8"))["toolbar"]["custom_stamps"]
         paths_by_name = {stamp["name"]: stamp["path"] for stamp in stamps.values()}
-        assert set(paths_by_name) == {"Pasted image", "Emoji \u2764\ufe0f"}
+        heart = "Emoji \u2764\ufe0f"
+        technologist = "Emoji \U0001f469\U0001f3fd\u200d\U0001f4bb"
+        flag = "Emoji \U0001f1fa\U0001f1e6"
+        assert set(paths_by_name) == {"Pasted image", heart, technologist, flag}
+        assert len(set(paths_by_name.values())) == 4
         with Image.open(config.parent / paths_by_name["Pasted image"]) as exported:
             rgba = exported.convert("RGBA")
             assert rgba.size == (256, 128)
             assert rgba.getpixel((0, 0))[3] == 0
             assert rgba.getpixel((128, 64))[3] == 128
-        with Image.open(config.parent / paths_by_name["Emoji \u2764\ufe0f"]) as exported:
-            rgba = exported.convert("RGBA")
-            assert max(rgba.size) == 256
-            assert rgba.getchannel("A").getextrema() == (0, 255)
-            assert any(r > 180 and r > g + 70 and r > b + 70 and a == 255
-                       for _, (r, g, b, a) in rgba.getcolors(rgba.width * rgba.height))
-    print("PASS Ctrl+V image and Unicode emoji stamps, alpha, PNG persistence and plain text fallback", flush=True)
+        palettes = {}
+        for name in (heart, technologist, flag):
+            with Image.open(config.parent / paths_by_name[name]) as exported:
+                rgba = exported.convert("RGBA")
+                assert 32 <= max(rgba.size) <= 256
+                assert rgba.getchannel("A").getextrema() == (0, 255)
+                palettes[name] = [(r, g, b) for _, (r, g, b, a) in
+                                  rgba.getcolors(rgba.width * rgba.height) if a == 255]
+        assert any(r > 180 and r > g + 70 and r > b + 70 for r, g, b in palettes[heart])
+        assert any(r > g > b and r - b > 60 for r, g, b in palettes[technologist])
+        assert any(b > 150 and b > r + 70 for r, g, b in palettes[flag])
+        assert any(r > 180 and g > 165 and b < 100 for r, g, b in palettes[flag])
+    print("PASS Ctrl+V image, heart, skin-tone ZWJ emoji and flag, alpha, PNG persistence and plain text fallback",
+          flush=True)
 
 
 def main():

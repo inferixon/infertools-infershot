@@ -324,23 +324,30 @@ switch ($Action) {
             $sequence = [SettingsMouse]::GetClipboardSequenceNumber()
             Send-Keys @(0x11, 0x56)
             [void](Wait-Element { Named $window 'Pasted image' } 'pasted image stamp')
-            $dialog = Open-StampDialog
-            $heart = [string][char]0x2764 + [char]0xFE0F
-            [System.Windows.Clipboard]::SetText($heart)
-            $sequence = [SettingsMouse]::GetClipboardSequenceNumber()
-            [void][SettingsMouse]::SetForegroundWindow([IntPtr]$dialog.Current.NativeWindowHandle)
-            (Named $dialog 'Stamp symbol').SetFocus()
-            Send-Keys @(0x11, 0x56)
-            if (Named $window ("Emoji " + $heart)) { throw 'Emoji appeared in the toolbar before confirmation.' }
-            $emojiField = (Named $dialog 'Stamp symbol').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
-            if ($emojiField.Current.Value -cne $heart) { throw 'Emoji should stay in the stamp dialog until confirmed.' }
-            $preview = Named $dialog 'Emoji preview'
-            $fieldBounds = (Named $dialog 'Stamp symbol').Current.BoundingRectangle
-            if (!$preview -or $preview.Current.IsOffscreen -or !$fieldBounds.Contains($preview.Current.BoundingRectangle)) {
-                throw 'Emoji preview is missing from inside the symbol field.'
+            $sampleSequences = @(
+                [string][char]0x2764 + [char]0xFE0F
+                [char]::ConvertFromUtf32(0x1F469) + [char]::ConvertFromUtf32(0x1F3FD) +
+                    [char]0x200D + [char]::ConvertFromUtf32(0x1F4BB)
+                [char]::ConvertFromUtf32(0x1F1FA) + [char]::ConvertFromUtf32(0x1F1E6)
+            )
+            foreach ($emoji in $sampleSequences) {
+                $dialog = Open-StampDialog
+                [System.Windows.Clipboard]::SetText($emoji)
+                $sequence = [SettingsMouse]::GetClipboardSequenceNumber()
+                [void][SettingsMouse]::SetForegroundWindow([IntPtr]$dialog.Current.NativeWindowHandle)
+                (Named $dialog 'Stamp symbol').SetFocus()
+                Send-Keys @(0x11, 0x56)
+                if (Named $window ("Emoji " + $emoji)) { throw 'Emoji appeared in the toolbar before confirmation.' }
+                $emojiField = (Named $dialog 'Stamp symbol').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+                if ($emojiField.Current.Value -cne $emoji) { throw 'Emoji should stay in the stamp dialog until confirmed.' }
+                $preview = Named $dialog 'Emoji preview'
+                $fieldBounds = (Named $dialog 'Stamp symbol').Current.BoundingRectangle
+                if (!$preview -or $preview.Current.IsOffscreen -or !$fieldBounds.Contains($preview.Current.BoundingRectangle)) {
+                    throw 'Emoji preview is missing from inside the symbol field.'
+                }
+                Invoke-Control (Named $dialog 'Add stamp')
+                [void](Wait-Element { Named $window ("Emoji " + $emoji) } 'pasted emoji stamp')
             }
-            Invoke-Control (Named $dialog 'Add stamp')
-            [void](Wait-Element { Named $window ("Emoji " + $heart) } 'pasted emoji stamp')
             Apply-Changes 'Applied'
         } finally {
             if ($null -ne $sequence -and [SettingsMouse]::GetClipboardSequenceNumber() -eq $sequence) {

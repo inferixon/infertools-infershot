@@ -44,22 +44,13 @@ internal sealed record StampImage(BitmapSource Bitmap, string? RelativePath = nu
 
     internal static StampImage? FromEmoji(string text)
     {
-        if ((text.Length == 1 && char.IsAscii(text[0])) || !ToolbarTool.IsValidSymbol(text) ||
-            !Emoji.Wpf.EmojiData.LookupByText.ContainsKey(text)) return null;
+        if ((text.Length == 1 && char.IsAscii(text[0])) || !ToolbarTool.IsValidSymbol(text))
+            return null;
 
-        var glyph = new DrawingImage();
-        Emoji.Wpf.Image.SetSource(glyph, text);
-        if (!(glyph.Width > 0 && glyph.Height > 0)) return null;
-
-        var scale = StoredSize / Math.Max(glyph.Width, glyph.Height);
-        var width = Math.Clamp((int)Math.Round(glyph.Width * scale), 1, StoredSize);
-        var height = Math.Clamp((int)Math.Round(glyph.Height * scale), 1, StoredSize);
-        var visual = new DrawingVisual();
-        using (var drawing = visual.RenderOpen())
-            drawing.DrawImage(glyph, new Rect(0, 0, width, height));
-        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(visual);
-        return Encode(bitmap);
+        var png = EmojiStamp.ReadGlyph(text);
+        if (png is null) return null;
+        using var buffer = new MemoryStream(png, writable: false);
+        return new StampImage(ReadPng(buffer, StoredSize), PendingPng: png);
     }
 
     private static StampImage Encode(BitmapSource bitmap)
