@@ -220,16 +220,12 @@ internal sealed class GalleryWindow : Window
 
     private Grid CreateTile(GalleryItem item, int size)
     {
-        var tile = new Grid { Width = size, Height = size, Margin = new Thickness(4) };
-        const int nameHeight = 26;
-        tile.RowDefinitions.Add(new RowDefinition { Height = new GridLength(nameHeight) });
-        tile.RowDefinitions.Add(new RowDefinition());
+        var tile = new Grid { Width = size, Height = size, Margin = new Thickness(4), ClipToBounds = true };
         var image = item.Thumbnail;
-        var scale = Math.Min(1, Math.Max(1, size - nameHeight - 2) / (double)Math.Max(image.PixelWidth, image.PixelHeight));
         var button = new Button
         {
             Template = TileSkin, Background = Shell, BorderThickness = new Thickness(1), Cursor = Cursors.Hand,
-            Content = new Image { Source = image, Width = image.PixelWidth * scale, Height = image.PixelHeight * scale, Stretch = Stretch.Fill }
+            Content = new Image { Source = image, Width = image.PixelWidth, Height = image.PixelHeight, Stretch = Stretch.Fill }
         };
         AutomationProperties.SetName(button, item.File.Name);
         void UpdateSelection()
@@ -247,25 +243,32 @@ internal sealed class GalleryWindow : Window
             UpdateStatus();
         };
         UpdateSelection();
-        Grid.SetRow(button, 1);
         tile.Children.Add(button);
-        tile.Children.Add(CreateFilename(item));
 
-        var hover = new StackPanel
+        const int actionSize = 28;
+        var header = new Grid
         {
-            Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Top, Background = Shell, Margin = new Thickness(0, 2, 2, 0),
+            Height = actionSize, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(2, 2, 2, 0)
+        };
+        header.ColumnDefinitions.Add(new ColumnDefinition());
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(actionSize * 2) });
+        header.Children.Add(CreateFilename(item));
+
+        var actions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Background = Shell,
             Opacity = 0, IsHitTestVisible = false
         };
-        hover.Children.Add(new GalleryButton("copy", $"Copy {item.File.Name}", () => CopyImage(item)));
-        hover.Children.Add(new GalleryButton("trash", $"Delete {item.File.Name}", () => DeleteOne(item)));
-        Grid.SetRow(hover, 1);
-        tile.Children.Add(hover);
+        actions.Children.Add(new GalleryButton("copy", $"Copy {item.File.Name}", () => CopyImage(item), actionSize));
+        actions.Children.Add(new GalleryButton("trash", $"Delete {item.File.Name}", () => DeleteOne(item), actionSize));
+        Grid.SetColumn(actions, 1);
+        header.Children.Add(actions);
+        tile.Children.Add(header);
         void Reveal()
         {
             var show = tile.IsMouseOver || tile.IsKeyboardFocusWithin;
-            hover.Opacity = show ? 1 : 0;
-            hover.IsHitTestVisible = show;
+            actions.Opacity = show ? 1 : 0;
+            actions.IsHitTestVisible = show;
         }
         tile.MouseEnter += (_, _) => Reveal();
         tile.MouseLeave += (_, _) => Reveal();
@@ -275,11 +278,12 @@ internal sealed class GalleryWindow : Window
 
     private Grid CreateFilename(GalleryItem item)
     {
-        var row = new Grid { Margin = new Thickness(4, 0, 4, 2) };
+        var row = new Grid { Margin = new Thickness(4, 2, 4, 2) };
         var title = new TextBlock
         {
-            Text = item.File.Name, Foreground = Muted, Background = Brushes.Transparent, FontSize = 12,
-            VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis
+            Text = item.File.Name, Foreground = Muted, Background = Shell, FontSize = 12,
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
+            Padding = new Thickness(4, 2, 4, 2), TextTrimming = TextTrimming.CharacterEllipsis
         };
         var input = new TextBox
         {

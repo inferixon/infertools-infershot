@@ -10,7 +10,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from PIL import Image, ImageChops, ImageGrab
-from wpf_parity import U, chord, drag, focus_test_window, main, pixel_at, wait_for, window_state
+from wpf_parity import U, chord, drag, focus_test_window, main, pixel_at, unicode_text, wait_for, window_state
 
 PREFIX = "InferShot • Screenshot Manager – "
 U.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
@@ -111,7 +111,11 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
 
     def tile(index):
         left, top, _, _ = rect()
-        return left + 180 + index * 344, top + 198 + header_delta()
+        return left + 180 + index * 344, top + 183 + header_delta()
+
+    def tile_header(offset):
+        left, top, _, _ = rect()
+        return left + 12 + offset, top + 46 + header_delta()
 
     def close_manager(hover=False):
         if hover:
@@ -158,13 +162,12 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
     assert 30 <= moved[0] - left <= 58 and 20 <= moved[1] - top <= 38, (name, "header drag", (left, top), moved)
 
     # A thumbnail hover exposes individual copy without changing selection.
-    left, top, _, _ = rect()
-    drag((left + 313, top + 67 + header_delta()))
+    drag(tile_header(292))
     copied_one = clipboard((160, 90))
     assert copied_one.getpixel((10, 10)) == first_color, name
     drag(tile(0))
     stats("1 selected / 3 captures")
-    edge = lambda: (tile(0)[0], rect()[1] + 56 + header_delta())
+    edge = lambda: (tile(0)[0], rect()[1] + 30 + header_delta())
     wait_for(lambda: rgb_near(edge(), (156, 186, 212)), "selected tile shows the blue border after a click")
     drag(tile(0))
     stats("0 selected / 3 captures")
@@ -218,7 +221,11 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
 
     action(2)
     stats("0 selected / 3 captures")
-    persisted = json.loads(config.read_text(encoding="utf-8"))
+    def persisted_sheets_mode():
+        data = json.loads(config.read_text(encoding="utf-8"))
+        return data if data["gallery"]["show_sheets"] else None
+
+    persisted = wait_for(persisted_sheets_mode, "sheets view written to config")
     assert persisted["gallery"]["show_sheets"] is True
     assert persisted["gallery"]["show_screenshots"] is False
     assert persisted["gallery"]["keep_unknown"] == ["зберегти"]
@@ -233,8 +240,7 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
     wait_for(lambda: title(window).startswith(prefix + "Saved ScreenSheet-005.png. Copied sheet"),
              "new sheet saved from the sheets view")
     assert new_sheet_in_sheets_view.exists()
-    left, top, _, _ = rect()
-    drag((left + 332, top + 72 + header_delta()))
+    drag(tile_header(320))
     wait_for(lambda: not new_sheet_in_sheets_view.exists(), "new sheet immediately appears at the front")
     stats("1 selected / 3 captures")
     drag(tile(0))
@@ -244,12 +250,10 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
     action(5)
     stats("0 selected / 3 captures")
     assert second.exists() and older.exists() and raw_capture.exists(), "Empty selection must delete nothing"
-    left, top, _, _ = rect()
-    name_point = (left + 65, top + 40 + header_delta())
+    name_point = tile_header(54)
     drag(name_point)
     drag(name_point)
-    for key in (0x51, 0x41):
-        chord(key)
+    unicode_text("qa")
     chord(0x0D)
     renamed = screens / "qa.jpg"
     wait_for(renamed.exists, "renamed with the original extension")
@@ -264,8 +268,7 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
     assert raw_capture.exists(), "A non-gallery file is never swept"
     action(2)
     stats("0 selected / 3 captures")
-    left, top, _, _ = rect()
-    drag((left + 336, top + 67 + header_delta()))  # Newest sheet, per-tile delete.
+    drag(tile_header(320))  # Newest sheet, per-tile delete.
     wait_for(lambda: not new_sheet.exists(), f"{name} single-thumbnail delete")
     stats("0 selected / 2 captures")
     action(0)
