@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -25,7 +26,7 @@ internal partial class SettingsWindow : Window
     private readonly RadioButton png;
     private readonly RadioButton jpeg;
     private readonly Slider quality;
-    private readonly RadioButton startupOn;
+    private readonly ToggleButton startup;
     private readonly ComboBox font;
     private readonly Slider fontSize;
     private readonly TextBlock preview;
@@ -101,15 +102,12 @@ internal partial class SettingsWindow : Window
         jpeg.Unchecked += (_, _) => qualityField.IsEnabled = false;
         AddRow(capture, "JPEG quality", qualityField);
 
-        var startup = new StackPanel { Orientation = Orientation.Horizontal };
-        var startupEnabled = WindowsStartup.IsEnabled();
-        var startupOff = new RadioButton { Content = "Off", GroupName = "startup", IsChecked = !startupEnabled };
-        startupOn = new RadioButton { Content = "On", GroupName = "startup", IsChecked = startupEnabled,
-            Margin = new Thickness(5, 0, 0, 0) };
-        AutomationProperties.SetName(startupOff, "Start with Windows off");
-        AutomationProperties.SetName(startupOn, "Start with Windows on");
-        startup.Children.Add(startupOff);
-        startup.Children.Add(startupOn);
+        startup = new ToggleButton
+        {
+            Style = (Style)FindResource("ToggleSwitch"),
+            IsChecked = WindowsStartup.IsEnabled()
+        };
+        AutomationProperties.SetName(startup, "Start with Windows");
         AddRow(capture, "Start with Windows", startup);
 
         BuildHotkeys(Page("Hotkeys"), settings);
@@ -145,8 +143,8 @@ internal partial class SettingsWindow : Window
         png.Checked += (_, _) => DraftChanged();
         jpeg.Checked += (_, _) => DraftChanged();
         quality.ValueChanged += (_, _) => DraftChanged();
-        startupOn.Checked += (_, _) => DraftChanged();
-        startupOff.Checked += (_, _) => DraftChanged();
+        startup.Checked += (_, _) => DraftChanged();
+        startup.Unchecked += (_, _) => DraftChanged();
         font.AddHandler(TextBox.TextChangedEvent, new TextChangedEventHandler((_, _) => DraftChanged()));
         font.SelectionChanged += (_, _) => DraftChanged();
         fontSize.ValueChanged += (_, _) => DraftChanged();
@@ -358,7 +356,7 @@ internal partial class SettingsWindow : Window
     private SettingsDraft ReadDraft() => new(
         (folder.Text.Trim(), jpeg.IsChecked == true ? "jpg" : "png", (int)quality.Value, font.Text.Trim(), (int)fontSize.Value),
         palette.ToArray(), shortcuts.Select(entry => KeyValuePair.Create(entry.Key, entry.Value.Value)).ToArray(),
-        toolOrder.ToArray(), enabledTools.ToHashSet(StringComparer.OrdinalIgnoreCase), startupOn.IsChecked == true);
+        toolOrder.ToArray(), enabledTools.ToHashSet(StringComparer.OrdinalIgnoreCase), startup.IsChecked == true);
 
     private void DraftChanged()
     {

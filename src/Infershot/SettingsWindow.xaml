@@ -151,6 +151,39 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="ToggleSwitch" TargetType="ToggleButton">
+            <Setter Property="Width" Value="42"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Grid x:Name="Switch" Background="Transparent">
+                            <Border x:Name="Track" Height="22" VerticalAlignment="Center" CornerRadius="11"
+                                    Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Chrome}" BorderThickness="1"/>
+                            <Ellipse x:Name="Knob" Width="14" Height="14" Margin="4,0"
+                                     HorizontalAlignment="Left" VerticalAlignment="Center" Fill="{DynamicResource Muted}"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource Accent}"/>
+                                <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                <Setter TargetName="Knob" Property="Fill" Value="{DynamicResource Shell}"/>
+                                <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Track" Property="Effect" Value="{StaticResource Glow}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Switch" Property="Opacity" Value="0.45"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="SliderTrackButton" TargetType="RepeatButton">
             <Setter Property="Template">
                 <Setter.Value>
