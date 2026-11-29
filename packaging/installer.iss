@@ -3,11 +3,12 @@
 #endif
 
 #define AppName "InferShot"
+#define AppGuid "296B8436-E8F6-4CAF-966D-49D2F7C4303B"
 #define AppPublisher "inferixon"
 #define AppUrl "https://github.com/inferixon/infertools-infershot"
 
 [Setup]
-AppId={{296B8436-E8F6-4CAF-966D-49D2F7C4303B}
+AppId={{{#AppGuid}}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher={#AppPublisher}
@@ -47,3 +48,6 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\Infershot.exe"; Description: "Launch InferShot"; Flags: nowait postinstall skipifsilent
+
+[Code]
+#include "profile-data.iss"

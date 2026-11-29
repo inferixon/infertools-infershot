@@ -1,0 +1,225 @@
+const
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{{#AppGuid}}_is1';
+  ConfigName = 'config.json';
+  StampsDir = 'stamps';
+  LineBreak = #13#10;
+
+var
+  DataChoice: TInputOptionWizardPage;
+  IsUpgrade: Boolean;
+  RemoveData: Boolean;
+
+function ProfileDir: String;
+begin
+  Result := ExpandConstant('{localappdata}\Infershot');
+end;
+
+function IsRegularPath(const Path: String; Directory: Boolean): Boolean;
+var
+  Entry: TFindRec;
+begin
+  Result := False;
+  if FindFirst(Path, Entry) then
+  try
+    Result := (Entry.Attributes and FILE_ATTRIBUTE_REPARSE_POINT = 0) and
+      ((Entry.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0) = Directory);
+  finally
+    FindClose(Entry);
+  end;
+end;
+
+function IsStamp(const Name: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  if (Length(Name) <> 68) or (Copy(Name, 65, 4) <> '.png') then Exit;
+  for I := 1 to 64 do
+    if Pos(Name[I], '0123456789abcdef') = 0 then Exit;
+  Result := True;
+end;
+
+function IsManagedFile(const Root, Relative: String): Boolean;
+var
+  Path, Parent, Name: String;
+begin
+  Result := False;
+  if not IsRegularPath(Root, True) then Exit;
+  Path := AddBackslash(Root) + Relative;
+  if Relative = ConfigName then
+  begin
+    Result := IsRegularPath(Path, False);
+    Exit;
+  end;
+  Parent := AddBackslash(Root) + StampsDir;
+  Name := ExtractFileName(Path);
+  if IsRegularPath(Parent, True) and IsRegularPath(Path, False) and IsStamp(Name) then
+  try
+    Result := CompareText(GetSHA256OfFile(Path), Copy(Name, 1, 64)) = 0;
+  except
+    Log('Could not verify stamp: ' + Path);
+  end;
+end;
+
+function ManagedFiles(const Root: String): TArrayOfString;
+var
+  Entry: TFindRec;
+  StampRoot, Relative: String;
+  Count: Integer;
+begin
+  SetArrayLength(Result, 0);
+  if not IsRegularPath(Root, True) then Exit;
+  StampRoot := AddBackslash(Root) + StampsDir;
+  if IsRegularPath(StampRoot, True) and FindFirst(StampRoot + '\*.png', Entry) then
+  try
+    repeat
+      Relative := StampsDir + '\' + Entry.Name;
+      if IsStamp(Entry.Name) and (Entry.SizeHigh = 0) and (Entry.SizeLow <= 4194304) and
+        IsManagedFile(Root, Relative) then
+      begin
+        Count := GetArrayLength(Result);
+        SetArrayLength(Result, Count + 1);
+        Result[Count] := Relative;
+      end;
+    until not FindNext(Entry);
+  finally
+    FindClose(Entry);
+  end;
+  { Move or remove the config last so it stays active until its stamps are handled. }
+  if IsManagedFile(Root, ConfigName) then
+  begin
+    Count := GetArrayLength(Result);
+    SetArrayLength(Result, Count + 1);
+    Result[Count] := ConfigName;
+  end;
+end;
+
+function HasManagedData: Boolean;
+var
+  Files: TArrayOfString;
+begin
+  Files := ManagedFiles(ProfileDir);
+  Result := GetArrayLength(Files) > 0;
+end;
+
+procedure InitializeWizard;
+var
+  InstallPath: String;
+begin
+  IsUpgrade := RegQueryStringValue(HKCU, UninstallKey, 'InstallLocation', InstallPath) and
+    FileExists(AddBackslash(InstallPath) + 'Infershot.exe');
+  DataChoice := CreateInputOptionPage(wpSelectTasks, 'Previous InferShot data',
+    'Choose which settings and stamps to use.',
+    'Screenshots, sheets, and files in recovery stay where they are.', True, False);
+  DataChoice.Add('Use previous settings and stamps');
+  DataChoice.Add('Start fresh and back up previous settings and stamps');
+  DataChoice.SelectedValueIndex := 0;
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (PageID = DataChoice.ID) and (WizardSilent or IsUpgrade or not HasManagedData);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if not WizardSilent and not IsUpgrade and (DataChoice.SelectedValueIndex = 1) and
+    CheckForMutexes('Local\InferShot.Wpf') then
+    Result := 'Close InferShot before starting with fresh settings.';
+end;
+
+function BackUpProfile(const Root: String; var Backup: String): Boolean;
+var
+  Files: TArrayOfString;
+  Base, Source, Destination: String;
+  I, Moved: Integer;
+begin
+  Result := False;
+  Files := ManagedFiles(Root);
+  if GetArrayLength(Files) = 0 then
+  begin
+    Result := True;
+    Exit;
+  end;
+
+  Base := Root + '-backup-' + GetDateTimeString('yyyymmdd-hhnnss', '-', ':');
+  Backup := Base;
+  I := 1;
+  while FileExists(Backup) or DirExists(Backup) do
+  begin
+    Backup := Base + '-' + IntToStr(I);
+    I := I + 1;
+  end;
+  if not CreateDir(Backup) then Exit;
+
+  Moved := 0;
+  while Moved < GetArrayLength(Files) do
+  begin
+    Source := AddBackslash(Root) + Files[Moved];
+    Destination := AddBackslash(Backup) + Files[Moved];
+    if not ForceDirectories(ExtractFileDir(Destination)) or
+      not IsManagedFile(Root, Files[Moved]) or not RenameFile(Source, Destination) then Break;
+    Moved := Moved + 1;
+  end;
+  Result := Moved = GetArrayLength(Files);
+  if Result then Exit;
+
+  for I := Moved - 1 downto 0 do
+    if not RenameFile(AddBackslash(Backup) + Files[I], AddBackslash(Root) + Files[I]) then
+      Log('Could not restore ' + Files[I] + ' from ' + Backup);
+end;
+
+procedure CurStepChanged(Step: TSetupStep);
+var
+  Backup: String;
+begin
+  if (Step <> ssPostInstall) or WizardSilent or IsUpgrade or (DataChoice.SelectedValueIndex <> 1) then Exit;
+  if BackUpProfile(ProfileDir, Backup) then
+  begin
+    if Backup <> '' then
+    begin
+      Log('Previous settings and stamps backed up to ' + Backup);
+      MsgBox('Previous settings and stamps were backed up to:' + LineBreak + Backup, mbInformation, MB_OK);
+    end;
+  end
+  else
+    MsgBox('Setup could not finish backing up your settings and stamps. Any files already moved are in:' +
+      LineBreak + Backup, mbError, MB_OK);
+end;
+
+function InitializeUninstall: Boolean;
+begin
+  RemoveData := False;
+  if not UninstallSilent and HasManagedData then
+    RemoveData := SuppressibleMsgBox(
+      'Delete your InferShot settings and custom stamps? Choose No to keep them.' + LineBreak + LineBreak +
+      'Screenshots, sheets, and files in recovery will stay where they are.',
+      mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES;
+  Result := True;
+end;
+
+procedure CurUninstallStepChanged(Step: TUninstallStep);
+var
+  Root: String;
+  Files: TArrayOfString;
+  I: Integer;
+  Failed: Boolean;
+begin
+  if (Step <> usPostUninstall) or not RemoveData then Exit;
+  if CheckForMutexes('Local\InferShot.Wpf') then
+  begin
+    MsgBox('InferShot is still running. Its settings and stamps were kept.', mbInformation, MB_OK);
+    Exit;
+  end;
+  Root := ProfileDir;
+  Files := ManagedFiles(Root);
+  Failed := False;
+  for I := 0 to GetArrayLength(Files) - 1 do
+    if not IsManagedFile(Root, Files[I]) or not DeleteFile(AddBackslash(Root) + Files[I]) then
+    begin
+      Failed := True;
+      Log('Could not remove InferShot data: ' + Files[I]);
+    end;
+  if Failed then MsgBox('Some InferShot settings or stamps could not be removed.', mbError, MB_OK);
+end;

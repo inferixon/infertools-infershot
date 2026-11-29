@@ -68,4 +68,13 @@ a per-user installer with [Inno Setup 6.7.4](https://jrsoftware.org/isdl.php).
 Use a new output directory. The script builds an unsigned installer and prints
 its SHA-256.
 
+### Reinstall and uninstall
+
+Updates retain your settings and stamps automatically. If you uninstall and
+later reinstall, Setup offers to reuse the previous settings and stamps or
+start fresh. Starting fresh moves them to an `InferShot-backup-…` folder in
+`%LOCALAPPDATA%`. Uninstall keeps settings and stamps unless you choose to
+delete them. Screenshots, sheets, and files in recovery remain in place.
+Silent setup and uninstall retain your data.
+
 See the [changelog](CHANGELOG.md) and [license](LICENSE).
