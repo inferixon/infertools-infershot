@@ -472,7 +472,9 @@ switch ($Action) {
         Page 'Capture'
         if ((Get-Value 'ScreenshotFolder') -ne $Folder -or (Range-Value 'Quality').Current.Value -ne 95) { throw 'Capture values after restart' }
         Page 'Hotkeys'
-        if ((By-Id 'Hotkey_rectangle').Current.Name -ne 'Ctrl+Alt+PrintScreen' -or (By-Id 'Hotkey_save').Current.Name -ne 'F8') { throw 'Bindings after restart' }
+        if ((By-Id 'Hotkey_rectangle').Current.Name -ne 'Ctrl + Alt + PrintScreen' -or
+            (By-Id 'Hotkey_save').Current.Name -ne 'F8' -or
+            (By-Id 'Hotkey_line_finish').Current.Name -ne 'Shift + LMB') { throw 'Bindings after restart' }
         Page 'Appearance'
         if ((Get-Value 'AnnotationFont') -ne 'Arial' -or (Range-Value 'FontSize').Current.Value -ne 36) {
             throw 'Appearance values after restart'

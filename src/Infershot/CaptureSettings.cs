@@ -338,6 +338,11 @@ internal readonly record struct Shortcut(Key Key, ModifierKeys Modifiers)
         _ => Key.ToString()
     }, Modifiers);
 
+    public string DisplayText => FormatForDisplay(ToString());
+
+    internal static string FormatForDisplay(string value) =>
+        value.Replace("LeftMouse", "LMB").Replace("RightMouse", "RMB").Replace("+", " + ");
+
     internal static string Display(string key, ModifierKeys modifiers)
     {
         var parts = new List<string>(5);
@@ -368,4 +373,6 @@ internal readonly record struct MouseShortcut(MouseButton Button, ModifierKeys M
 
     public override string ToString() => Shortcut.Display(
         Button == MouseButton.Left ? "LeftMouse" : "RightMouse", Modifiers);
+
+    public string DisplayText => Shortcut.FormatForDisplay(ToString());
 }

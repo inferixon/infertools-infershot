@@ -8,6 +8,8 @@ namespace Infershot;
 
 internal partial class SettingsWindow
 {
+    private const double HotkeyLabelWidth = 166;
+
     private sealed class BindingRow(string key, string value, TextBlock display)
     {
         public bool IsMouse { get; } = key is "line_start" or "line_finish" or "arrow_start" or "arrow_finish";
@@ -27,7 +29,7 @@ internal partial class SettingsWindow
         {
             var display = new TextBlock
             {
-                Text = value, VerticalAlignment = VerticalAlignment.Center,
+                Text = Shortcut.FormatForDisplay(value), VerticalAlignment = VerticalAlignment.Center,
                 Foreground = (Brush)FindResource("Accent"), TextWrapping = TextWrapping.Wrap
             };
             AutomationProperties.SetAutomationId(display, "Hotkey_" + key);
@@ -39,12 +41,12 @@ internal partial class SettingsWindow
                 StopRecording();
                 recording = binding;
                 display.Text = binding.IsMouse ? "Click a mouse button…" : "Press a shortcut…";
-            }, glyphSize: 16) { Opacity = 0, IsHitTestVisible = false };
+            }, glyphSize: 16) { Margin = new Thickness(12, 0, 0, 0), Opacity = 0, IsHitTestVisible = false };
             AutomationProperties.SetAutomationId(gear, "ChangeHotkey_" + key);
             DockPanel.SetDock(gear, Dock.Right);
             field.Children.Add(gear);
             field.Children.Add(display);
-            var row = AddRow(page, label, field);
+            var row = AddRow(page, label, field, HotkeyLabelWidth);
             void Reveal()
             {
                 gear.Opacity = row.IsMouseOver ? 1 : 0;
@@ -58,7 +60,7 @@ internal partial class SettingsWindow
     private void StopRecording()
     {
         if (recording is null) return;
-        recording.Display.Text = recording.Value;
+        recording.Display.Text = Shortcut.FormatForDisplay(recording.Value);
         recording = null;
     }
 

@@ -158,7 +158,7 @@ def exercise(executable, work, fixture):
         assert "◆" in stamps.values() and data["hotkeys"]["line_finish"] == "Shift+LeftMouse"
         assert data["hotkeys"]["rectangle"] == "Ctrl+Alt+PrintScreen", data["hotkeys"]["rectangle"]
         assert data["hotkeys"]["screenshot_manager"] == "Ctrl+Shift+PrintScreen", data["hotkeys"]["screenshot_manager"]
-        settings_action(fixture, process, "Help", capture_shortcut="Ctrl+Alt+PrintScreen")
+        settings_action(fixture, process, "Help", capture_shortcut="Ctrl + Alt + PrintScreen")
         print("PASS tray Help, four sections, live shortcut, scrolling and close", flush=True)
         image_entry = next(value for value in stamps.values() if isinstance(value, dict))
         assert set(image_entry) == {"name", "path"} and image_entry["path"].startswith("stamps/")

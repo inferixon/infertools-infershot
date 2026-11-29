@@ -17,7 +17,8 @@ namespace Infershot;
 
 internal partial class SettingsWindow : Window
 {
-    private const double LabelWidth = 110;
+    private const double LabelWidth = 124;
+    private const double ColumnGap = 16;
     private const string ColorDragFormat = "InferShot.PaletteColor";
     private const string AppliedText = "Applied";
     private readonly string path;
@@ -30,6 +31,7 @@ internal partial class SettingsWindow : Window
     private readonly ComboBox font;
     private readonly Slider fontSize;
     private readonly TextBlock preview;
+    private readonly StackPanel hotkeysPage;
     private readonly List<Color> palette;
     private readonly StackPanel toolbarPage;
     private readonly StackPanel swatches = new() { Orientation = Orientation.Horizontal };
@@ -110,7 +112,8 @@ internal partial class SettingsWindow : Window
         AutomationProperties.SetName(startup, "Start with Windows");
         AddRow(capture, "Start with Windows", startup);
 
-        BuildHotkeys(Page("Hotkeys"), settings);
+        hotkeysPage = Page("Hotkeys");
+        BuildHotkeys(hotkeysPage, settings);
 
         var look = Page("Appearance");
         font = new ComboBox { IsEditable = true, IsTextSearchEnabled = true, MinHeight = 32 };
@@ -195,10 +198,15 @@ internal partial class SettingsWindow : Window
             tab.Measure(unconstrained);
             width += Math.Ceiling(tab.DesiredSize.Width * scale) / scale;
         }
-        if (Pages.SelectedItem is TabItem { Content: ScrollViewer { Content: var page } } && page == toolbarPage)
+        if (Pages.SelectedItem is TabItem { Content: ScrollViewer { Content: var page } })
         {
-            // Include the borders and the horizontal margins of the window and tab page.
-            width = Math.Max(width, Math.Max(IconRowWidth(toolIcons), IconRowWidth(swatches)) + 38);
+            if (page == toolbarPage)
+            {
+                // Include the borders and the horizontal margins of the window and tab page.
+                width = Math.Max(width, Math.Max(IconRowWidth(toolIcons), IconRowWidth(swatches)) + 38);
+            }
+            else if (page == hotkeysPage)
+                width = Math.Max(width, 440);
         }
 
         MaxWidth = area.Width / scale;
@@ -241,17 +249,18 @@ internal partial class SettingsWindow : Window
         return box;
     }
 
-    private static Grid AddRow(Panel page, string label, FrameworkElement field)
+    private static Grid AddRow(Panel page, string label, FrameworkElement field, double labelWidth = LabelWidth)
     {
-        var row = new Grid { Margin = new Thickness(0, 0, 0, 7), Background = Brushes.Transparent };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(LabelWidth) });
+        var row = new Grid { Margin = new Thickness(0, 0, 0, 10), Background = Brushes.Transparent };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(labelWidth) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(ColumnGap) });
         row.ColumnDefinitions.Add(new ColumnDefinition());
         row.Children.Add(new TextBlock
         {
-            Text = label, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 8, 0),
+            Text = label, TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center
         });
-        Grid.SetColumn(field, 1);
+        Grid.SetColumn(field, 2);
         row.Children.Add(field);
         page.Children.Add(row);
         return row;
