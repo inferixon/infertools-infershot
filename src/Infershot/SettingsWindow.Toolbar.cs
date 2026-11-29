@@ -211,15 +211,16 @@ internal partial class SettingsWindow
             confirm.IsEnabled = first.Length > 0;
         };
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
+        confirm.Margin = new Thickness(2, 0, 0, 0);
+        actions.Children.Add(symbolSlot);
         actions.Children.Add(confirm);
-        actions.Children.Add(import);
         var row = new Grid();
         for (var column = 0; column < 5; column++)
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = column % 2 == 0 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
-        Grid.SetColumn(symbolSlot, 1);
-        Grid.SetColumn(actions, 3);
-        row.Children.Add(symbolSlot);
+        Grid.SetColumn(actions, 1);
+        Grid.SetColumn(import, 3);
         row.Children.Add(actions);
+        row.Children.Add(import);
         panel.Children.Add(row);
         panel.Children.Add(status);
         dialog.Content = panel;

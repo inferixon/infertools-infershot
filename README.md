@@ -20,6 +20,7 @@ an InferShot window to close the open tools and switch to Help.
 | Action | Default |
 | --- | --- |
 | Open region capture | `PrintScreen` |
+| Capture the monitor under the pointer | `Ctrl+PrintScreen` |
 | Open Screenshot Manager | `Shift+PrintScreen` |
 | Save the selection | `Enter` |
 | Commit multiline text | `Ctrl+Enter` |
@@ -34,7 +35,8 @@ use `Ctrl+right-click` to start and a right click to place the tip.
 ## Screenshot Manager
 
 Browse captures and sheets, select images, and copy a contact sheet or export
-a ZIP. **Copy sheet** also saves a numbered `ScreenSheet-*.png` in the
+a ZIP. Double-click a filename above a thumbnail to rename it. The main trash
+button acts on the current selection. **Copy sheet** also saves a numbered `ScreenSheet-*.png` in the
 screenshot folder. Deleted images move to
 `%LOCALAPPDATA%\Infershot\Trash` for recovery.
 

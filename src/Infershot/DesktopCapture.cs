@@ -8,9 +8,9 @@ namespace Infershot;
 
 internal sealed record DesktopCapture(Int32Rect Bounds, BitmapSource Image)
 {
-    public static DesktopCapture Grab()
+    public static DesktopCapture Grab(Int32Rect? region = null)
     {
-        var bounds = new Int32Rect(Native.VirtualMetric(76), Native.VirtualMetric(77),
+        var bounds = region ?? new Int32Rect(Native.VirtualMetric(76), Native.VirtualMetric(77),
             Native.VirtualMetric(78), Native.VirtualMetric(79));
         var stride = checked(bounds.Width * 4);
         var length = checked(stride * bounds.Height);
@@ -63,12 +63,17 @@ internal static class Native
     [StructLayout(LayoutKind.Sequential)]
     private struct MonitorInfo { public uint Size; public ScreenRect Monitor, Work; public uint Flags; }
 
-    internal static Int32Rect WorkAreaAtCursor()
+    internal static Int32Rect WorkAreaAtCursor() => CursorMonitorBounds(workArea: true);
+    internal static Int32Rect MonitorAtCursor() => CursorMonitorBounds(workArea: false);
+
+    private static Int32Rect CursorMonitorBounds(bool workArea)
     {
         var info = new MonitorInfo { Size = (uint)Marshal.SizeOf<MonitorInfo>() };
         if (GetCursorPos(out var point) && GetMonitorInfo(MonitorFromPoint(point, 2), ref info))
-            return new Int32Rect(info.Work.Left, info.Work.Top,
-                info.Work.Right - info.Work.Left, info.Work.Bottom - info.Work.Top);
+        {
+            var rect = workArea ? info.Work : info.Monitor;
+            return new Int32Rect(rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top);
+        }
         return new Int32Rect(0, 0, VirtualMetric(0), VirtualMetric(1));
     }
 

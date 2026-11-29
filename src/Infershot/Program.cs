@@ -18,6 +18,7 @@ internal sealed class Program : Application
     private bool opening;
     private bool swallowingHelp;
     private bool switchingToHelp;
+    private bool exiting;
     private CaptureWorker? overlay;
     private GalleryWindow? gallery;
     private SettingsWindow? setup;
@@ -29,6 +30,7 @@ internal sealed class Program : Application
     private string configPath = CaptureSettings.DefaultPath;
     private string? tracePath;
     private ModifierKeys captureModifiers;
+    private ModifierKeys fullscreenModifiers;
     private ModifierKeys galleryModifiers;
 
     private Program()
@@ -40,6 +42,12 @@ internal sealed class Program : Application
     [STAThread]
     public static void Main(string[] args)
     {
+        if (args is ["--close-installed"])
+        {
+            Environment.ExitCode = CloseInstalledCopy();
+            return;
+        }
+
         var app = new Program();
         try
         {
@@ -62,6 +70,54 @@ internal sealed class Program : Application
         {
             app.Trace(error.ToString());
             MessageBox.Show(error.Message, "InferShot", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private static int CloseInstalledCopy()
+    {
+        var self = Environment.ProcessPath!;
+        using var current = Process.GetCurrentProcess();
+        var started = Stopwatch.GetTimestamp();
+        do
+        {
+            var found = false;
+            foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(self)))
+            {
+                using (process)
+                {
+                    try
+                    {
+                        if (process.Id == current.Id || process.SessionId != current.SessionId ||
+                            !string.Equals(process.MainModule?.FileName, self, StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        found = true;
+                        TrayIcon.RequestExit(process.Id);
+                    }
+                    catch (InvalidOperationException) { } // Already exited.
+                    catch (Win32Exception) when (process.HasExited) { }
+                }
+            }
+            if (!found) return 0;
+            Thread.Sleep(100);
+        } while (Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(15));
+        return 1;
+    }
+
+    private async void ExitGracefully()
+    {
+        if (exiting) return;
+        exiting = true;
+        try
+        {
+            while (opening || switchingToHelp || gallery?.Busy == true || setup?.Busy == true)
+                await Task.Delay(25);
+            if (overlay?.IsRunning == true) await overlay.CloseAsync();
+            Shutdown();
+        }
+        catch (Exception error)
+        {
+            Trace($"exit failed: {error}");
+            exiting = false;
         }
     }
 
@@ -96,6 +152,7 @@ internal sealed class Program : Application
         if (capture.Key != Key.PrintScreen)
             throw new ArgumentException("The capture shortcut must use PrintScreen.");
         captureModifiers = capture.Modifiers;
+        fullscreenModifiers = settings.Fullscreen.Modifiers;
         galleryModifiers = settings.Manager.Modifiers;
     }
 
@@ -109,7 +166,7 @@ internal sealed class Program : Application
         }
         hook = Native.SetWindowsHookEx(13, hookCallback, Native.GetModuleHandle(0), 0);
         if (hook == 0) throw new Win32Exception();
-        tray = new TrayIcon(OpenSettings, OpenHelp, () => { if (setup?.Busy != true) Shutdown(); }, Trace);
+        tray = new TrayIcon(OpenSettings, OpenHelp, ExitGracefully, Trace);
         Trace("ready");
         if (showSettingsOnStartup) Dispatcher.BeginInvoke(OpenSettings);
     }
@@ -147,18 +204,20 @@ internal sealed class Program : Application
                 Dispatcher.BeginInvoke(DispatcherPriority.Input, () => editor.RecordPrintScreen(modifiers));
                 return 1;
             }
-            if (modifiers == galleryModifiers || modifiers == captureModifiers)
+            if (modifiers == galleryModifiers || modifiers == captureModifiers || modifiers == fullscreenModifiers)
             {
                 swallowing = true;
                 var manager = modifiers == galleryModifiers;
-                if (!opening && !switchingToHelp && (manager || overlay?.IsRunning != true) &&
+                if (!opening && !switchingToHelp && !exiting && (manager || overlay?.IsRunning != true) &&
                     gallery?.Busy != true && setup?.Busy != true)
                 {
                     opening = true;
                     var started = Stopwatch.GetTimestamp();
+                    var fullscreen = !manager && modifiers != captureModifiers;
                     Dispatcher.BeginInvoke(DispatcherPriority.Normal, () =>
                     {
                         if (manager) OpenGallery();
+                        else if (fullscreen) SaveMonitor();
                         else OpenCapture(started);
                     });
                 }
@@ -178,6 +237,7 @@ internal sealed class Program : Application
         }
         if (message is not (0x100 or 0x104)) return false;
         if (swallowingHelp) return true;
+        if (exiting) return false;
         if (CurrentModifiers() != ModifierKeys.None) return false;
 
         var foreground = Native.GetForegroundWindow();
@@ -260,6 +320,29 @@ internal sealed class Program : Application
             Trace(error.ToString());
             MessageBox.Show(error.Message, "InferShot", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+        finally { opening = false; }
+    }
+
+    private async void SaveMonitor()
+    {
+        try
+        {
+            var bounds = Native.MonitorAtCursor();
+            var hideWindow = gallery is not null || setup?.IsVisible == true || help?.IsVisible == true;
+            gallery?.Close();
+            setup?.Hide();
+            help?.Hide();
+            var (image, path, copy) = await Task.Run(() =>
+            {
+                if (hideWindow) Native.DwmFlush();
+                var settings = CaptureSettings.Load(configPath);
+                var image = DesktopCapture.Grab(bounds).Image;
+                return (image, CaptureOutput.Save(image, settings), settings.Copy);
+            });
+            Trace($"monitor saved {bounds} {path}");
+            if (copy) await CaptureOutput.CopyAsync(image);
+        }
+        catch (Exception error) { Trace($"monitor capture failed: {error}"); }
         finally { opening = false; }
     }
 
@@ -352,6 +435,7 @@ internal sealed class Program : Application
 
     private void OpenSettings()
     {
+        if (exiting) return;
         try
         {
             if (setup is null)
@@ -360,6 +444,7 @@ internal sealed class Program : Application
                 var window = new SettingsWindow(configPath, current with
                 {
                     Capture = current.Capture with { Modifiers = captureModifiers },
+                    Fullscreen = current.Fullscreen with { Modifiers = fullscreenModifiers },
                     Manager = current.Manager with { Modifiers = galleryModifiers }
                 }, ApplySettings);
                 setup = window;
@@ -380,6 +465,7 @@ internal sealed class Program : Application
     private void ApplySettings(CaptureSettings settings)
     {
         captureModifiers = settings.Capture.Modifiers;
+        fullscreenModifiers = settings.Fullscreen.Modifiers;
         galleryModifiers = settings.Manager.Modifiers;
         help?.ShowShortcuts(settings);
         if (gallery?.Busy == false) gallery.Close();
@@ -388,6 +474,7 @@ internal sealed class Program : Application
 
     private void OpenHelp()
     {
+        if (exiting) return;
         try
         {
             var settings = CaptureSettings.Load(configPath);
@@ -399,6 +486,7 @@ internal sealed class Program : Application
             help.ShowShortcuts(settings with
             {
                 Capture = settings.Capture with { Modifiers = captureModifiers },
+                Fullscreen = settings.Fullscreen with { Modifiers = fullscreenModifiers },
                 Manager = settings.Manager with { Modifiers = galleryModifiers }
             });
             help.Topmost = overlay?.IsRunning == true || gallery is not null;

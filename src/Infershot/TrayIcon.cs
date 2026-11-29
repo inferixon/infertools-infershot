@@ -56,6 +56,14 @@ internal sealed class TrayIcon : IDisposable
         if (hwnd != 0 && message != 0) PostMessage(hwnd, message, 0, 0);
     }
 
+    public static void RequestExit(int processId)
+    {
+        nint hwnd = 0;
+        while ((hwnd = FindWindowEx(0, hwnd, null, WindowName)) != 0)
+            if (Native.GetWindowThreadProcessId(hwnd, out var owner) != 0 && owner == processId)
+                Native.PostMessage(hwnd, 0x0010, 0, 0);
+    }
+
     private nint Receive(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
     {
         if (message == taskbarCreated) Add();
@@ -152,6 +160,9 @@ internal sealed class TrayIcon : IDisposable
     [DllImport("user32.dll")] private static extern bool DestroyMenu(nint menu);
     [DllImport("user32.dll", EntryPoint = "PostMessageW")] private static extern bool PostMessage(nint window, uint message, nint wParam, nint lParam);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern nint FindWindow(string? className, string windowName);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern nint FindWindowEx(nint parent, nint after, string? className, string windowName);
 
     public void Dispose()
     {

@@ -148,7 +148,7 @@ internal sealed class GalleryWindow : Window
         DpiChanged += (_, _) => Dispatcher.BeginInvoke(ApplyPixelScale);
         PreviewKeyDown += (_, e) =>
         {
-            if (e.Key != Key.Escape || Busy) return;
+            if (e.Key != Key.Escape || Busy || e.OriginalSource is TextBox) return;
             Close();
             e.Handled = true;
         };
@@ -221,11 +221,15 @@ internal sealed class GalleryWindow : Window
     private Grid CreateTile(GalleryItem item, int size)
     {
         var tile = new Grid { Width = size, Height = size, Margin = new Thickness(4) };
+        const int nameHeight = 26;
+        tile.RowDefinitions.Add(new RowDefinition { Height = new GridLength(nameHeight) });
+        tile.RowDefinitions.Add(new RowDefinition());
         var image = item.Thumbnail;
+        var scale = Math.Min(1, Math.Max(1, size - nameHeight - 2) / (double)Math.Max(image.PixelWidth, image.PixelHeight));
         var button = new Button
         {
             Template = TileSkin, Background = Shell, BorderThickness = new Thickness(1), Cursor = Cursors.Hand,
-            Content = new Image { Source = image, Width = image.PixelWidth, Height = image.PixelHeight, Stretch = Stretch.Fill }
+            Content = new Image { Source = image, Width = image.PixelWidth * scale, Height = image.PixelHeight * scale, Stretch = Stretch.Fill }
         };
         AutomationProperties.SetName(button, item.File.Name);
         void UpdateSelection()
@@ -243,7 +247,9 @@ internal sealed class GalleryWindow : Window
             UpdateStatus();
         };
         UpdateSelection();
+        Grid.SetRow(button, 1);
         tile.Children.Add(button);
+        tile.Children.Add(CreateFilename(item));
 
         var hover = new StackPanel
         {
@@ -253,6 +259,7 @@ internal sealed class GalleryWindow : Window
         };
         hover.Children.Add(new GalleryButton("copy", $"Copy {item.File.Name}", () => CopyImage(item)));
         hover.Children.Add(new GalleryButton("trash", $"Delete {item.File.Name}", () => DeleteOne(item)));
+        Grid.SetRow(hover, 1);
         tile.Children.Add(hover);
         void Reveal()
         {
@@ -264,6 +271,71 @@ internal sealed class GalleryWindow : Window
         tile.MouseLeave += (_, _) => Reveal();
         tile.IsKeyboardFocusWithinChanged += (_, _) => Reveal();
         return tile;
+    }
+
+    private Grid CreateFilename(GalleryItem item)
+    {
+        var row = new Grid { Margin = new Thickness(4, 0, 4, 2) };
+        var title = new TextBlock
+        {
+            Text = item.File.Name, Foreground = Muted, Background = Brushes.Transparent, FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        var input = new TextBox
+        {
+            Visibility = Visibility.Collapsed, Foreground = Brushes.White, Background = Shell, FontSize = 12,
+            BorderBrush = SelectedEdge, VerticalContentAlignment = VerticalAlignment.Center
+        };
+        AutomationProperties.SetName(input, "Rename capture");
+        row.Children.Add(title);
+        row.Children.Add(input);
+        title.MouseEnter += (_, _) =>
+        {
+            title.Foreground = SelectedEdge;
+            title.TextDecorations = TextDecorations.Underline;
+        };
+        title.MouseLeave += (_, _) =>
+        {
+            title.Foreground = Muted;
+            title.TextDecorations = null;
+        };
+        title.MouseLeftButtonDown += (_, e) =>
+        {
+            if (e.ClickCount != 2 || Busy) return;
+            e.Handled = true;
+            input.Text = item.File.Name;
+            title.Visibility = Visibility.Collapsed;
+            input.Visibility = Visibility.Visible;
+            input.Focus();
+            input.Select(0, Path.GetFileNameWithoutExtension(item.File.Name).Length);
+        };
+        void Cancel()
+        {
+            input.Visibility = Visibility.Collapsed;
+            title.Visibility = Visibility.Visible;
+        }
+        input.LostKeyboardFocus += (_, _) => Cancel();
+        input.PreviewKeyDown += async (_, e) =>
+        {
+            if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                Cancel();
+            }
+            if (e.Key != Key.Enter || Busy) return;
+            e.Handled = true;
+            var extension = Path.GetExtension(item.File.Name);
+            var basename = input.Text.EndsWith(extension, StringComparison.OrdinalIgnoreCase)
+                ? input.Text[..^extension.Length] : input.Text;
+            Cancel();
+            await RunAction(async () =>
+            {
+                var path = await Task.Run(() => GalleryStorage.Rename(item.File, basename));
+                if (selected.Remove(item.File.Path)) selected.Add(path);
+                await ReloadItems();
+            }, "Rename capture", showError: true);
+        };
+        return row;
     }
 
     private void ChangePage(int delta)
@@ -313,9 +385,8 @@ internal sealed class GalleryWindow : Window
             filters.ShowSheets ? "Showing sheets. Switch to screenshots" : "Showing screenshots. Switch to sheets");
         viewMode.IsEnabled = scan.Items.Any(item => !filters.Includes(item.File.IsSheet));
         copySheet.IsEnabled = archive.IsEnabled = !Busy && count > 0;
-        trash.IsEnabled = !Busy && visible.Length > 0 &&
-            GalleryStorage.DeleteTargets(visible, selected, scan.Generated, filters).Length > 0;
-        trash.SetIcon("trash", count > 0 && !all ? "Delete selected images" : "Delete all captures matching filters");
+        trash.IsEnabled = !Busy && count > 0;
+        trash.SetIcon("trash", "Delete selected images");
         Title = $"{WindowBrand.ManagerTitle} – " + (message ?? $"{count} selected / {visible.Length} captures");
     }
 
@@ -383,19 +454,18 @@ internal sealed class GalleryWindow : Window
         }, "Save archive");
     }
 
-    private void DeleteSelection() => Delete(() =>
-        GalleryStorage.DeleteTargets(visible, selected, GalleryStorage.CurrentGenerated(settings.Folder), filters));
+    private void DeleteSelection() => Delete(Picked().Select(item => item.File).ToArray());
 
-    private void DeleteOne(GalleryItem item) => Delete(() => [item.File]);
+    private void DeleteOne(GalleryItem item) => Delete([item.File]);
 
-    private async void Delete(Func<GalleryFile[]> targets)
+    private async void Delete(GalleryFile[] targets)
     {
-        if (Busy) return;
+        if (Busy || targets.Length == 0) return;
         await RunAction(async () =>
         {
             try
             {
-                await Task.Run(() => GalleryStorage.MoveToRecovery(settings.Folder, targets()));
+                await Task.Run(() => GalleryStorage.MoveToRecovery(settings.Folder, targets));
             }
             finally
             {

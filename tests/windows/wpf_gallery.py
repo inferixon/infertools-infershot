@@ -159,12 +159,12 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
 
     # A thumbnail hover exposes individual copy without changing selection.
     left, top, _, _ = rect()
-    drag((left + 313, top + 41 + header_delta()))
+    drag((left + 313, top + 67 + header_delta()))
     copied_one = clipboard((160, 90))
     assert copied_one.getpixel((10, 10)) == first_color, name
     drag(tile(0))
     stats("1 selected / 3 captures")
-    edge = lambda: (tile(0)[0], rect()[1] + 30 + header_delta())
+    edge = lambda: (tile(0)[0], rect()[1] + 56 + header_delta())
     wait_for(lambda: rgb_near(edge(), (156, 186, 212)), "selected tile shows the blue border after a click")
     drag(tile(0))
     stats("0 selected / 3 captures")
@@ -234,7 +234,7 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
              "new sheet saved from the sheets view")
     assert new_sheet_in_sheets_view.exists()
     left, top, _, _ = rect()
-    drag((left + 332, top + 46 + header_delta()))
+    drag((left + 332, top + 72 + header_delta()))
     wait_for(lambda: not new_sheet_in_sheets_view.exists(), "new sheet immediately appears at the front")
     stats("1 selected / 3 captures")
     drag(tile(0))
@@ -242,28 +242,38 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
     action(1)
     stats("0 selected / 3 captures")
     action(5)
-    wait_for(lambda: not second.exists() and not older.exists() and not raw_capture.exists(), "generated sweep")
-    stats("0 selected / 1 captures")
+    stats("0 selected / 3 captures")
+    assert second.exists() and older.exists() and raw_capture.exists(), "Empty selection must delete nothing"
+    left, top, _, _ = rect()
+    name_point = (left + 65, top + 40 + header_delta())
+    drag(name_point)
+    drag(name_point)
+    for key in (0x51, 0x41):
+        chord(key)
+    chord(0x0D)
+    renamed = screens / "qa.jpg"
+    wait_for(renamed.exists, "renamed with the original extension")
+    assert not second.exists() and renamed.read_bytes() == jpeg_bytes
+
+    action(0)
+    stats("3 selected / 3 captures")
+    action(5)
+    wait_for(lambda: not renamed.exists() and not older.exists() and not photo.exists(),
+             "Select All deletes the displayed selection")
+    stats("0 selected / 0 captures")
+    assert raw_capture.exists(), "A non-gallery file is never swept"
     action(2)
     stats("0 selected / 3 captures")
     left, top, _, _ = rect()
-    drag((left + 336, top + 41 + header_delta()))  # Newest sheet, per-tile delete.
+    drag((left + 336, top + 67 + header_delta()))  # Newest sheet, per-tile delete.
     wait_for(lambda: not new_sheet.exists(), f"{name} single-thumbnail delete")
     stats("0 selected / 2 captures")
     action(0)
     stats("2 selected / 2 captures")
     action(5)
     wait_for(lambda: not original_sheet.exists() and not old_sheet.exists(), f"{name} all selected sheets delete")
-    stats("0 selected / 0 captures")
-    for index in (3, 4, 5):  # No sheets: copy, archive and delete are disabled.
-        action(index)
-        stats("0 selected / 0 captures")
-        assert find_window(pid, lambda text: text == "Save screenshot archive") is None
-    action(1)
-    stats("0 selected / 1 captures")
-    action(2)  # No sheets left, so the view switch is now disabled.
-    stats("0 selected / 1 captures")
-    assert photo.exists() and nested_file.exists() and sidecar.exists() and archive.exists(), name
+    wait_for(lambda: not U.IsWindowVisible(window), "manager closes after removing all gallery items")
+    assert raw_capture.exists() and nested_file.exists() and sidecar.exists() and archive.exists(), name
     restored = {}
     for manifest in recovery.glob("*/restore.json"):
         batch = json.loads(manifest.read_text(encoding="utf-8-sig"))
@@ -272,11 +282,9 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
             file = manifest.parent / filename
             assert file.exists(), (name, file)
             restored[filename] = file
-    expected = {first.name, second.name, older.name, raw_capture.name, new_sheet.name,
-                original_sheet.name, old_sheet.name}
-    expected.add(new_sheet_in_sheets_view.name)
+    expected = {first.name, renamed.name, older.name, photo.name, new_sheet.name,
+                original_sheet.name, old_sheet.name, new_sheet_in_sheets_view.name}
     assert expected == set(restored), (name, restored.keys())
-    close_manager()
 
     # Interaction with a live capture must keep its selection and restore its focus.
     pages = folder / "pages"

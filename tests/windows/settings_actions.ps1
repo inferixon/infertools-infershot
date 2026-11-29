@@ -297,13 +297,14 @@ switch ($Action) {
         $confirmBounds = (Named $dialog 'Add stamp').Current.BoundingRectangle
         $importBounds = (Named $dialog 'Import image').Current.BoundingRectangle
         $dialogBounds = $dialog.Current.BoundingRectangle
-        $gap = $confirmBounds.Left - $symbolBounds.Right
+        $checkGap = $confirmBounds.Left - $symbolBounds.Right
+        $groupGap = $importBounds.Left - $confirmBounds.Right
         $left = $symbolBounds.Left - $dialogBounds.Left
         $right = $dialogBounds.Right - $importBounds.Right
-        if ((Named $dialog 'Symbol') -or $gap -le 0 -or
-            [Math]::Abs($left - $right) -gt 2 -or [Math]::Abs($left - $gap) -gt $symbolBounds.Width / 4 -or
+        if ((Named $dialog 'Symbol') -or $checkGap -le 0 -or $checkGap -ge $groupGap / 3 -or
+            [Math]::Abs($left - $right) -gt 2 -or [Math]::Abs($left - $groupGap) -gt $symbolBounds.Width / 4 -or
             $importBounds.Top -ge $symbolBounds.Bottom -or $importBounds.Bottom -le $symbolBounds.Top) {
-            throw "Expected equal spacing around the stamp field and actions. Measured left/middle/right: $left/$gap/$right."
+            throw "Expected Apply next to the field and equal group spacing. Measured field/left/middle/right: $checkGap/$left/$groupGap/$right."
         }
         $readSymbol = $symbol.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
         $prior = [System.Windows.Clipboard]::GetDataObject()

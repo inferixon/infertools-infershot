@@ -10,7 +10,7 @@ namespace Infershot;
 internal sealed record CaptureSettings(
     string Folder, string Format, int Quality, string FilenameMask, bool Copy,
     FontFamily Font, double FontPoints, MarkupOptions Markup, GalleryOptions Gallery,
-    Shortcut Capture, Shortcut Manager, Shortcut Save, Shortcut Cancel, ToolbarOptions Toolbar)
+    Shortcut Capture, Shortcut Fullscreen, Shortcut Manager, Shortcut Save, Shortcut Cancel, ToolbarOptions Toolbar)
 {
     public static string UserStateFolder => Path.Combine(
         Environment.GetEnvironmentVariable("LOCALAPPDATA") ??
@@ -46,6 +46,9 @@ internal sealed record CaptureSettings(
 
         var capture = PrintShortcut(hotkeys, "rectangle", "PrintScreen");
         var manager = PrintShortcut(hotkeys, "screenshot_manager", "Shift+PrintScreen");
+        var fullscreenDefault = new[] { "Ctrl+PrintScreen", "Alt+PrintScreen", "Ctrl+Shift+PrintScreen" }
+            .First(value => Shortcut.Parse(value) != capture && Shortcut.Parse(value) != manager);
+        var fullscreen = PrintShortcut(hotkeys, "fullscreen", fullscreenDefault);
         var gallery = Property(root, "gallery");
         return new CaptureSettings(folder, format, Math.Clamp(Integer(root, "quality", 95), 1, 100), mask,
             Property(root, "copy_to_clipboard").ValueKind != JsonValueKind.False,
@@ -54,7 +57,7 @@ internal sealed record CaptureSettings(
             new GalleryOptions(Math.Clamp(Integer(gallery, "limit", 20), 1, 50),
                 Property(gallery, "show_screenshots").ValueKind == JsonValueKind.False &&
                 Property(gallery, "show_sheets").ValueKind != JsonValueKind.False),
-            capture, manager,
+            capture, fullscreen, manager,
             Shortcut.Parse(String(hotkeys, "save", "Enter")),
             Shortcut.Parse(String(hotkeys, "cancel", "Escape")), LoadToolbar(root, path));
     }

@@ -13,7 +13,7 @@ internal partial class SettingsWindow
     private sealed class BindingRow(string key, string value, TextBlock display)
     {
         public bool IsMouse { get; } = key is "line_start" or "line_finish" or "arrow_start" or "arrow_finish";
-        public bool NeedsPrintScreen { get; } = key is "rectangle" or "screenshot_manager";
+        public bool NeedsPrintScreen { get; } = key is "rectangle" or "fullscreen" or "screenshot_manager";
         public bool AllowsEscape { get; } = key == "cancel";
         public TextBlock Display { get; } = display;
         public string Value { get; set; } = value;

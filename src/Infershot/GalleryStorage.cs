@@ -7,12 +7,12 @@ using System.Windows.Media.Imaging;
 
 namespace Infershot;
 
-internal sealed record GalleryFile(string Path, DateTime Modified, bool IsImage, bool IsGenerated, bool IsSheet)
+internal sealed record GalleryFile(string Path, DateTime Modified, bool IsSheet)
 {
     public string Name => System.IO.Path.GetFileName(Path);
 }
 
-internal sealed record GalleryScan(IReadOnlyList<GalleryItem> Items, IReadOnlyList<GalleryFile> Generated);
+internal sealed record GalleryScan(IReadOnlyList<GalleryItem> Items);
 
 internal sealed class GalleryItem(GalleryFile file, byte[] source, int width, int height, BitmapSource thumbnail)
 {
@@ -54,10 +54,8 @@ internal static class GalleryStorage
         {
             if ((file.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0) continue;
             var sheet = file.Name.StartsWith("ScreenSheet-", StringComparison.OrdinalIgnoreCase);
-            var generated = (sheet || file.Name.StartsWith("ScreenShot-", StringComparison.OrdinalIgnoreCase))
-                && file.Name.Contains('.');
-            var image = ImageExtensions.Contains(file.Extension);
-            if (image || generated) yield return new GalleryFile(file.FullName, file.LastWriteTimeUtc, image, generated, sheet);
+            if (ImageExtensions.Contains(file.Extension))
+                yield return new GalleryFile(file.FullName, file.LastWriteTimeUtc, sheet);
         }
     }
 
@@ -71,7 +69,7 @@ internal static class GalleryStorage
         var limit = settings.Gallery.Limit;
         foreach (var file in files)
         {
-            if (!file.IsImage || (file.IsSheet ? sheetCount : shotCount) >= limit) continue;
+            if ((file.IsSheet ? sheetCount : shotCount) >= limit) continue;
             try
             {
                 byte[] bytes = File.ReadAllBytes(file.Path);
@@ -97,16 +95,26 @@ internal static class GalleryStorage
                 // A file can be corrupt, partially written, unsupported or gone.
             }
         }
-        return new GalleryScan(items, files.Where(file => file.IsGenerated).ToArray());
+        return new GalleryScan(items);
     }
 
-    public static GalleryFile[] DeleteTargets(IReadOnlyList<GalleryItem> visible, HashSet<string> selected,
-        IReadOnlyList<GalleryFile> generated, GalleryOptions filters)
+    public static string Rename(GalleryFile file, string basename)
     {
-        var picked = visible.Where(item => selected.Contains(item.File.Path)).Select(item => item.File).ToArray();
-        return picked.Length > 0 && picked.Length < visible.Count ? picked
-            : [.. generated.Where(file => filters.Includes(file.IsSheet)).Concat(picked)
-                .DistinctBy(file => file.Path, StringComparer.OrdinalIgnoreCase)];
+        basename = basename.Trim();
+        if (basename.Length == 0 || basename.EndsWith('.') ||
+            basename.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            throw new IOException("Choose a valid file name.");
+        const string sheetPrefix = "ScreenSheet-";
+        if (file.IsSheet && !basename.StartsWith(sheetPrefix, StringComparison.OrdinalIgnoreCase))
+            basename = sheetPrefix + basename;
+        if (!file.IsSheet && basename.StartsWith(sheetPrefix, StringComparison.OrdinalIgnoreCase))
+            throw new IOException("The ScreenSheet- prefix is reserved for sheets.");
+
+        var destination = Path.Combine(Path.GetDirectoryName(file.Path)!, basename + Path.GetExtension(file.Path));
+        if (string.Equals(destination, file.Path, StringComparison.Ordinal)) return file.Path;
+        if (!CanMove(file.Path)) throw new IOException("The original capture is no longer available.");
+        File.Move(file.Path, destination);
+        return destination;
     }
 
     public static void MoveToRecovery(string folder, IReadOnlyList<GalleryFile> files)
@@ -131,9 +139,6 @@ internal static class GalleryStorage
             File.Move(file.Path, Path.Combine(batch, file.Name));
         }
     }
-
-    public static GalleryFile[] CurrentGenerated(string folder) =>
-        [.. Enumerate(folder).Where(file => file.IsGenerated)];
 
     private static bool CanMove(string path) => File.Exists(path) &&
         (File.GetAttributes(path) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == 0;

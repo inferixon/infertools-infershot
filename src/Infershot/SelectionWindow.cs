@@ -38,7 +38,8 @@ internal sealed partial class SelectionWindow : Window
     private readonly AnnotationToolbar toolbar;
     private readonly AnnotationHistory history;
     private readonly Typeface typeface;
-    private Border? editorFrame;
+    private Canvas? editorChrome;
+    private TextBlock? editorLanguage;
     private TextBox? editor;
     private Point editorOrigin;
     private Rect selection = Rect.Empty;
@@ -320,23 +321,51 @@ internal sealed partial class SelectionWindow : Window
             Background = Brushes.Transparent,
             MinHeight = Math.Ceiling(LayoutText("Ag", font).Height) + 8
         };
+        var language = new TextBlock
+        {
+            FontFamily = UiTypography.Font,
+            FontSize = 11 * dpi,
+            Foreground = GalleryButton.Brush("#eef4fb"),
+            Background = GalleryButton.Brush("#1d2631"),
+            Padding = new Thickness(5, 2, 5, 2),
+            IsHitTestVisible = false
+        };
+        var chrome = new Canvas();
+        chrome.Children.Add(frame);
+        chrome.Children.Add(language);
         editor = input;
-        editorFrame = frame;
+        editorChrome = chrome;
+        editorLanguage = language;
+        var languages = InputLanguageManager.Current;
+        languages.InputLanguageChanged += OnEditorLanguageChanged;
+        SetEditorLanguage(languages.CurrentInputLanguage);
         void Measure()
         {
             var text = LayoutText(input.Text.Length == 0 ? " " : input.Text, font);
             frame.Width = Math.Min(Math.Max(minimumWidth, Math.Ceiling(text.WidthIncludingTrailingWhitespace) + 14),
                 Math.Max(20, surface.Width - origin.X + 5));
             frame.MaxHeight = Math.Max(frame.MinHeight, surface.Height - origin.Y + 4);
+            language.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Canvas.SetLeft(language, Math.Max(0, frame.Width - language.DesiredSize.Width));
+            Canvas.SetTop(language, origin.Y >= language.DesiredSize.Height + 6 ? -language.DesiredSize.Height - 2 : 0);
         }
         input.TextChanged += (_, _) => Measure();
         AutomationProperties.SetName(input, "Annotation text");
-        Canvas.SetLeft(frame, origin.X - 5);
-        Canvas.SetTop(frame, origin.Y - 4);
-        surface.Children.Add(frame);
+        Canvas.SetLeft(chrome, origin.X - 5);
+        Canvas.SetTop(chrome, origin.Y - 4);
+        surface.Children.Add(chrome);
+        language.SizeChanged += (_, _) => Measure();
         Measure();
         Keyboard.Focus(input);
         trace(FormattableString.Invariant($"editor {origin}; focused {input.IsKeyboardFocused}; {font:F1} px"));
+    }
+
+    private void OnEditorLanguageChanged(object sender, InputLanguageEventArgs e) => SetEditorLanguage(e.NewLanguage);
+
+    private void SetEditorLanguage(CultureInfo culture)
+    {
+        var iso = culture.TwoLetterISOLanguageName;
+        editorLanguage!.Text = iso == "uk" ? "UA" : iso.ToUpperInvariant();
     }
 
     private void EndEditor(bool commit)
@@ -349,9 +378,11 @@ internal sealed partial class SelectionWindow : Window
                 new Rect(0, 0, surface.Width, surface.Height)));
             trace($"text committed {text.Length} chars, {editor.FontSize:F1} px, {editor.FontFamily.Source}");
         }
-        surface.Children.Remove(editorFrame!);
+        InputLanguageManager.Current.InputLanguageChanged -= OnEditorLanguageChanged;
+        surface.Children.Remove(editorChrome!);
         editor = null;
-        editorFrame = null;
+        editorChrome = null;
+        editorLanguage = null;
         Keyboard.Focus(this);
         toolbar.Refresh();
         Draw();

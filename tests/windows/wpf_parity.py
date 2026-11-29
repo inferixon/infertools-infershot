@@ -273,6 +273,36 @@ def run_case(name, executable, work, fixture, exercise=None):
                      focus_overlay, folder, config, pid=child.pid)
             return
 
+        class MonitorInfo(ctypes.Structure):
+            _fields_ = [("size", wintypes.DWORD), ("monitor", wintypes.RECT),
+                        ("work", wintypes.RECT), ("flags", wintypes.DWORD)]
+
+        U.MonitorFromPoint.argtypes = [wintypes.POINT, wintypes.DWORD]
+        U.MonitorFromPoint.restype = wintypes.HANDLE
+        U.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(MonitorInfo)]
+        point = at(120, 125)
+        assert U.SetCursorPos(*point)
+        info = MonitorInfo(ctypes.sizeof(MonitorInfo))
+        assert U.GetMonitorInfoW(U.MonitorFromPoint(wintypes.POINT(*point), 2), ctypes.byref(info))
+        bounds = info.monitor
+        chord(0x11, 0x2C)
+        monitor_capture = folder / "ScreenShot-001.png"
+        wait_for(monitor_capture.exists, f"{name} silent monitor capture")
+        with Image.open(monitor_capture) as image:
+            assert image.size == (bounds.right - bounds.left, bounds.bottom - bounds.top)
+        wait_for(lambda: file_contains(trace, "monitor saved"), f"{name} monitor capture trace")
+        assert not file_contains(trace, "capture worker"), "Silent capture opened a selection worker"
+        def monitor_on_clipboard():
+            try:
+                image = ImageGrab.grabclipboard()
+                return isinstance(image, Image.Image) and image.size == (bounds.right - bounds.left, bounds.bottom - bounds.top)
+            except OSError:
+                return False
+
+        wait_for(monitor_on_clipboard, f"{name} monitor clipboard")
+        monitor_capture.unlink()
+        print(name, "silent current-monitor capture PASS", flush=True)
+
         overlay_times = []
         for i in range(3):
             overlay_times.append(open_capture())

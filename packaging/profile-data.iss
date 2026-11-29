@@ -212,7 +212,20 @@ begin
 end;
 
 function InitializeUninstall: Boolean;
+var
+  Executable: String;
+  Status: Integer;
 begin
+  Result := False;
+  Executable := ExpandConstant('{app}\Infershot.exe');
+  if FileExists(Executable) and
+    (not Exec(Executable, '--close-installed', '', SW_HIDE, ewWaitUntilTerminated, Status) or (Status <> 0)) then
+  begin
+    SuppressibleMsgBox('InferShot could not close. Exit it from the tray and run the uninstall again.',
+      mbError, MB_OK, IDOK);
+    Exit;
+  end;
+
   RemoveData := False;
   if not UninstallSilent and HasManagedData then
     RemoveData := SuppressibleMsgBox(
@@ -244,5 +257,11 @@ begin
       Failed := True;
       Log('Could not remove InferShot data: ' + Files[I]);
     end;
-  if Failed then MsgBox('Some InferShot settings or stamps could not be removed.', mbError, MB_OK);
+  if Failed then MsgBox('Some InferShot settings or stamps could not be removed.', mbError, MB_OK)
+  else
+  begin
+    { Remove empty app directories only. Captures, sheets and recovery block removal. }
+    if IsRegularPath(AddBackslash(Root) + StampsDir, True) then RemoveDir(AddBackslash(Root) + StampsDir);
+    if IsRegularPath(Root, True) then RemoveDir(Root);
+  end;
 end;
