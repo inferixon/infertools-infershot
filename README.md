@@ -74,6 +74,9 @@ its SHA-256.
 
 ### Reinstall and uninstall
 
+Setup installs for the current Windows user without requiring administrator
+rights. The default location is `%LOCALAPPDATA%\Programs\InferShot`.
+
 Updates retain your settings and stamps automatically. If you uninstall and
 later reinstall, Setup offers to reuse the previous settings and stamps or
 start fresh. Starting fresh moves them to an `InferShot-backup-…` folder in
