@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory)][int]$AppId,
-    [Parameter(Mandatory)][ValidateSet('Tray','Help','Edit','Invalid','Read','HighQuality','Other','StampOnly','RemoveFirstStamp','RemoveLastStamp','SymbolLimit','ImportFormats','PasteImageStamp')][string]$Action,
+    [Parameter(Mandatory)][ValidateSet('Tray','Help','OpenStamp','OpenFolder','Edit','Invalid','Read','HighQuality','Other','StampOnly','RemoveFirstStamp','RemoveLastStamp','SymbolLimit','ImportFormats','PasteImageStamp')][string]$Action,
     [string]$Folder,
     [string]$StampPath,
     [string]$CaptureShortcut
@@ -279,6 +279,15 @@ function Remove-StampDraft($Name) {
 }
 
 switch ($Action) {
+    'OpenStamp' {
+        Page 'Toolbar icons'
+        [void](Open-StampDialog)
+    }
+    'OpenFolder' {
+        Page 'Capture'
+        Invoke-Control (Named $window 'Browse for screenshot folder')
+        [void](Find-Dialog 'Choose screenshot folder')
+    }
     'PasteImageStamp' {
         Add-Type -AssemblyName PresentationCore
         Page 'Toolbar icons'

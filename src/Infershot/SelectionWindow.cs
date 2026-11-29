@@ -47,6 +47,7 @@ internal sealed partial class SelectionWindow : Window
     private Point anchor;
     private Drag drag;
     private bool saving;
+    private bool closeAfterSave;
     private double dpi = 1;
 
     public SelectionWindow(DesktopCapture desktop, CaptureSettings settings, Action<string> trace)
@@ -392,9 +393,16 @@ internal sealed partial class SelectionWindow : Window
         }
     }
 
+    public void CloseForHelp()
+    {
+        if (saving) closeAfterSave = true;
+        else Close();
+    }
+
     private async void SaveAsync()
     {
         saving = true;
+        var saved = false;
         try
         {
             var started = Stopwatch.GetTimestamp();
@@ -416,7 +424,7 @@ internal sealed partial class SelectionWindow : Window
                         "InferShot", MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
             }
-            Close();
+            saved = true;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or
                                        ArgumentException or InvalidOperationException or ExternalException or OverflowException)
@@ -424,7 +432,11 @@ internal sealed partial class SelectionWindow : Window
             trace($"save failed {error.Message}");
             MessageBox.Show(this, error.Message, "InferShot", MessageBoxButton.OK, MessageBoxImage.Error);
         }
-        finally { saving = false; }
+        finally
+        {
+            saving = false;
+            if (saved || closeAfterSave) Close();
+        }
     }
 
     private static Brush FrozenBrush(byte a, byte r, byte g, byte b)

@@ -8,6 +8,7 @@ namespace Infershot;
 internal sealed class CaptureWorker(Process process) : IDisposable
 {
     public bool IsRunning => !process.HasExited;
+    public int ProcessId { get; } = process.Id;
 
     public static async Task<CaptureWorker> StartAsync(string configPath, string? tracePath, long started)
     {
@@ -49,6 +50,12 @@ internal sealed class CaptureWorker(Process process) : IDisposable
     }
 
     public void Resume() => Send("resume");
+
+    public Task CloseAsync()
+    {
+        Send("close");
+        return process.WaitForExitAsync();
+    }
 
     private bool Send(string command)
     {

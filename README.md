@@ -5,7 +5,8 @@ and bug reports. Press **PrintScreen**, select a region, and mark up what needs
 attention before you save or share it.
 
 Right-click the InferShot tray icon and choose **Help** for the in-app guide
-to capture, annotation, Screenshot Manager, and Settings.
+to capture, annotation, Screenshot Manager, and Settings. Press **F1** inside
+an InferShot window to close the open tools and switch to Help.
 
 ![Code review example inside the InferShot capture frame with the annotation toolbar visible](assets/infershot-qa-demo.png)
 

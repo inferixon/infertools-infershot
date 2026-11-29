@@ -5,6 +5,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Threading;
 
 namespace Infershot;
@@ -15,6 +16,8 @@ internal sealed class Program : Application
     private nint hook;
     private bool swallowing;
     private bool opening;
+    private bool swallowingHelp;
+    private bool switchingToHelp;
     private CaptureWorker? overlay;
     private GalleryWindow? gallery;
     private SettingsWindow? setup;
@@ -121,7 +124,11 @@ internal sealed class Program : Application
 
     private nint OnKeyboard(int code, nint message, nint data)
     {
-        if (code < 0 || Marshal.ReadInt32(data) != 0x2C)
+        if (code < 0)
+            return Native.CallNextHookEx(hook, code, message, data);
+        var key = Marshal.ReadInt32(data);
+        if (key == 0x70 && HandleHelpKey((int)message)) return 1;
+        if (key != 0x2C)
             return Native.CallNextHookEx(hook, code, message, data);
 
         if ((int)message is 0x101 or 0x105)
@@ -144,7 +151,7 @@ internal sealed class Program : Application
             {
                 swallowing = true;
                 var manager = modifiers == galleryModifiers;
-                if (!opening && (manager || overlay?.IsRunning != true) &&
+                if (!opening && !switchingToHelp && (manager || overlay?.IsRunning != true) &&
                     gallery?.Busy != true && setup?.Busy != true)
                 {
                     opening = true;
@@ -159,6 +166,70 @@ internal sealed class Program : Application
             }
         }
         return Native.CallNextHookEx(hook, code, message, data);
+    }
+
+    private bool HandleHelpKey(int message)
+    {
+        if (message is 0x101 or 0x105)
+        {
+            var handled = swallowingHelp;
+            swallowingHelp = false;
+            return handled;
+        }
+        if (message is not (0x100 or 0x104)) return false;
+        if (swallowingHelp) return true;
+        if (CurrentModifiers() != ModifierKeys.None) return false;
+
+        var foreground = Native.GetForegroundWindow();
+        if (!Native.IsWindowVisible(foreground)) return false;
+        Native.GetWindowThreadProcessId(foreground, out var owner);
+        if (owner == 0 || (owner != Environment.ProcessId && owner != overlay?.ProcessId)) return false;
+        swallowingHelp = true;
+        Dispatcher.BeginInvoke(() => SwitchToHelp(foreground, owner));
+        return true;
+    }
+
+    private async void SwitchToHelp(nint foreground, uint owner)
+    {
+        if (switchingToHelp) return;
+        switchingToHelp = true;
+        try
+        {
+            // Native file pickers and message boxes run a modal loop outside WPF.
+            var nativeDialog = owner == Environment.ProcessId
+                ? HwndSource.FromHwnd(foreground)?.RootVisual is not Window
+                : Native.GetWindow(foreground, 4) != 0; // GW_OWNER
+            if (nativeDialog && Native.IsWindow(foreground))
+            {
+                Native.PostMessage(foreground, 0x0010, 0, 0); // WM_CLOSE
+                var started = Stopwatch.GetTimestamp();
+                while (Native.IsWindow(foreground))
+                {
+                    if (Stopwatch.GetElapsedTime(started) >= TimeSpan.FromSeconds(3))
+                        throw new InvalidOperationException("The active dialog did not close.");
+                    await Task.Delay(25);
+                }
+            }
+
+            while (opening || setup?.Busy == true || gallery?.Busy == true) await Task.Delay(25);
+            if (overlay is { } worker)
+            {
+                if (worker.IsRunning) await worker.CloseAsync();
+                if (overlay == worker)
+                {
+                    overlay = null;
+                    worker.Dispose();
+                }
+            }
+            foreach (var window in Windows.Cast<Window>().Where(window => window != help).Reverse().ToArray())
+                window.Close();
+            OpenHelp();
+        }
+        catch (Exception error)
+        {
+            Trace($"F1 failed: {error}");
+        }
+        finally { switchingToHelp = false; }
     }
 
     private static ModifierKeys CurrentModifiers()
@@ -217,6 +288,7 @@ internal sealed class Program : Application
                     Console.WriteLine("hidden");
                 }
                 else if (command == "resume") window.Resume();
+                else if (command == "close") window.CloseForHelp();
             }
         }
         catch (Exception error)

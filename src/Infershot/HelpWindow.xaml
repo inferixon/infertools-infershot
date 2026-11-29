@@ -33,6 +33,7 @@
                     <TextBlock Style="{StaticResource SectionTitle}" AutomationProperties.HeadingLevel="Level1">Introduction</TextBlock>
                     <TextBlock>Use InferShot to report a bug, review code, or give design feedback. Point to a broken control, mark a missing element, or show where spacing needs to change.</TextBlock>
                     <TextBlock>Capture and annotate in the same frame. Your marks and comments are saved with the screenshot, ready to paste into a ticket or share with a teammate.</TextBlock>
+                    <TextBlock>Press <Bold>F1</Bold> in an InferShot window to close the current workspace and open this guide.</TextBlock>
 
                     <TextBlock Style="{StaticResource SectionTitle}" AutomationProperties.HeadingLevel="Level1">Capture and annotate</TextBlock>
                     <TextBlock x:Name="CaptureKeys"/>
