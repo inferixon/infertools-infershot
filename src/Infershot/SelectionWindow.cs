@@ -403,8 +403,7 @@ internal sealed partial class SelectionWindow : Window
             }
             else Close();
         }
-        else if (settings.Markup.Undo.Matches(e) || settings.Markup.Redo.Matches(e) ||
-                 settings.Markup.AlternateRedo.Matches(e))
+        else if (settings.Markup.Undo.Matches(e) || settings.Markup.Redo.Matches(e))
         {
             e.Handled = true;
             NavigateHistory(!settings.Markup.Undo.Matches(e));

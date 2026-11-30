@@ -25,7 +25,7 @@ an InferShot window to close the open tools and switch to Help.
 | Save the selection | `Enter` |
 | Commit multiline text | `Ctrl+Enter` |
 | Cancel the current edit or capture | `Esc` |
-| Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` or `Ctrl+Y` |
+| Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` |
 
 Start a line with `Ctrl+left-click` and finish with a left click. For an arrow,
 use `Ctrl+right-click` to start and a right click to place the tip.

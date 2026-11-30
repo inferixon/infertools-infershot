@@ -77,7 +77,7 @@ def exercise(executable, work, fixture):
         "save_path": str(old), "format": "png", "copy_to_clipboard": True,
         "preserve": ["kept"], "colors": ["#ee5588", "#24e088", "#123456"], "gallery": {"show_sheets": False, "limit": 9},
         "text": {"font_family": "Palatino Linotype", "unrelated": 7},
-        "hotkeys": {"fullscreen": "Ctrl+PrintScreen"},
+        "hotkeys": {"fullscreen": "Ctrl+PrintScreen", "redo_alternative": "Ctrl+Y"},
         "toolbar": {"tools": ["freehand", "line", "arrow", "double_arrow", "rectangle",
             "cross", "question", "repair", "text", "future_tool"]},
     }
@@ -150,6 +150,7 @@ def exercise(executable, work, fixture):
         data = json.loads(config_a.read_text(encoding="utf-8"))
         assert data["preserve"] == ["kept"] and data["gallery"] == base["gallery"]
         assert data["text"]["unrelated"] == 7 and data["hotkeys"]["fullscreen"] == "Ctrl+PrintScreen"
+        assert "redo_alternative" not in data["hotkeys"]
         assert "future_tool" in data["toolbar"]["tools"] and "freehand" not in data["toolbar"]["tools"]
         assert data["colors"] == ["#24E088", "#EE5588"]
         assert data["toolbar"]["order"].index("arrow") < data["toolbar"]["order"].index("line")

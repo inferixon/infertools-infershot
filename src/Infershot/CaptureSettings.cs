@@ -245,7 +245,6 @@ internal sealed record CaptureSettings(
             Size("cross"), Size("question"), Size("repair"),
             Shortcut.Parse(String(hotkeys, "undo", "Ctrl+Z")),
             Shortcut.Parse(String(hotkeys, "redo", "Ctrl+Shift+Z")),
-            Shortcut.Parse(String(hotkeys, "redo_alternative", "Ctrl+Y")),
             MouseShortcut.Parse(String(hotkeys, "line_start", "Ctrl+LeftMouse")),
             MouseShortcut.Parse(String(hotkeys, "line_finish", "LeftMouse")),
             MouseShortcut.Parse(String(hotkeys, "arrow_start", "Ctrl+RightMouse")),
@@ -292,7 +291,7 @@ internal sealed record ToolbarTool(Tool Kind, string Id, string Name, string? Sy
 
 internal sealed record MarkupOptions(
     SolidColorBrush[] Colors, int Width, int[] Widths, int HistoryLimit,
-    int CrossSize, int QuestionSize, int RepairSize, Shortcut Undo, Shortcut Redo, Shortcut AlternateRedo,
+    int CrossSize, int QuestionSize, int RepairSize, Shortcut Undo, Shortcut Redo,
     MouseShortcut LineStart, MouseShortcut LineFinish, MouseShortcut ArrowStart, MouseShortcut ArrowFinish);
 
 internal readonly record struct Shortcut(Key Key, ModifierKeys Modifiers)

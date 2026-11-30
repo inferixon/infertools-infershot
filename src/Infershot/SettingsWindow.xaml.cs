@@ -347,16 +347,21 @@ internal partial class SettingsWindow : Window
         preview.FontSize = fontSize.Value * 4 / 3.0;
     }
 
+    private static IEnumerable<(string Key, string Label, Shortcut Binding)> KeyboardHotkeys(CaptureSettings s)
+    {
+        yield return ("rectangle", "Region capture", s.Capture);
+        yield return ("fullscreen", "Monitor capture", s.Fullscreen);
+        yield return ("screenshot_manager", "Screenshot manager", s.Manager);
+        yield return ("save", "Save capture", s.Save);
+        yield return ("cancel", "Cancel", s.Cancel);
+        yield return ("undo", "Undo", s.Markup.Undo);
+        yield return ("redo", "Redo", s.Markup.Redo);
+    }
+
     private static IEnumerable<(string Key, string Label, string Value)> Hotkeys(CaptureSettings s)
     {
-        yield return ("rectangle", "Region capture", s.Capture.ToString());
-        yield return ("fullscreen", "Monitor capture", s.Fullscreen.ToString());
-        yield return ("screenshot_manager", "Screenshot manager", s.Manager.ToString());
-        yield return ("save", "Save capture", s.Save.ToString());
-        yield return ("cancel", "Cancel", s.Cancel.ToString());
-        yield return ("undo", "Undo", s.Markup.Undo.ToString());
-        yield return ("redo", "Redo", s.Markup.Redo.ToString());
-        yield return ("redo_alternative", "Alternate redo", s.Markup.AlternateRedo.ToString());
+        foreach (var (key, label, binding) in KeyboardHotkeys(s))
+            yield return (key, label, binding.ToString());
         yield return ("line_start", "Start line", s.Markup.LineStart.ToString());
         yield return ("line_finish", "Finish line", s.Markup.LineFinish.ToString());
         yield return ("arrow_start", "Start arrow", s.Markup.ArrowStart.ToString());
@@ -442,6 +447,7 @@ internal partial class SettingsWindow : Window
             text["font_family"] = fontName;
             text["font_size"] = points;
             var keys = CaptureSettings.Section(root, "hotkeys");
+            keys.Remove("redo_alternative");
             foreach (var (key, binding) in draft.Bindings) keys[key] = binding;
 
             SaveToolbar(path, root, draft.Tools, draft.Enabled);
@@ -475,13 +481,18 @@ internal partial class SettingsWindow : Window
 
     private static void ValidateBindings(CaptureSettings settings)
     {
-        if (settings.Capture == settings.Manager || settings.Fullscreen == settings.Capture ||
-            settings.Fullscreen == settings.Manager)
-            throw new FormatException("Region capture, monitor capture and screenshot manager need different shortcuts.");
+        var assigned = new Dictionary<Shortcut, string>
+        {
+            [new Shortcut(Key.Enter, ModifierKeys.Control)] = "Commit text",
+            [new Shortcut(Key.F1, ModifierKeys.None)] = "Help"
+        };
+        foreach (var (_, label, binding) in KeyboardHotkeys(settings))
+        {
+            if (assigned.TryGetValue(binding, out var other))
+                throw new FormatException($"{binding.DisplayText} is assigned to both {other} and {label}.");
+            assigned.Add(binding, label);
+        }
         var markup = settings.Markup;
-        Shortcut[] keyboard = [settings.Save, settings.Cancel, markup.Undo, markup.Redo, markup.AlternateRedo];
-        if (keyboard.Distinct().Count() != keyboard.Length || keyboard.Contains(new Shortcut(Key.Enter, ModifierKeys.Control)))
-            throw new FormatException("Use distinct overlay shortcuts. Ctrl+Enter commits text.");
         if (markup.LineStart == markup.ArrowStart)
             throw new FormatException("Starting a line and starting an arrow need different shortcuts.");
     }

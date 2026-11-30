@@ -174,7 +174,9 @@ def exercise(name, at, open_capture, is_open, focus_overlay, folder, config, *, 
     history_gesture(0x11, 0x5A)
     assert not color_bounds(snap(regions[-1][1]), "red"), f"{name}: Ctrl+Z"
     history_gesture(0x11, 0x59)
-    assert same(snap(), all_tools), f"{name}: Ctrl+Y"
+    assert not color_bounds(snap(regions[-1][1]), "red"), f"{name}: Ctrl+Y must stay unbound"
+    history_gesture(0x11, 0x10, 0x5A)
+    assert same(snap(), all_tools), f"{name}: Ctrl+Shift+Z"
 
     # Exactly one undo restores the entire cleared image.
     click("erase")

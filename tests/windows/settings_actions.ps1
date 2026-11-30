@@ -412,7 +412,7 @@ switch ($Action) {
         Remove-StampDraft 'Stamp second'
         Page 'Hotkeys'
         Record-Hotkey 'screenshot_manager' @(0x2C)
-        Apply-Changes '*different shortcuts*'
+        Apply-Changes 'PrintScreen is assigned to both Region capture and Screenshot manager.'
         if (!(Test-Path -LiteralPath $StampPath -PathType Leaf)) { throw 'Failed Apply removed a stamp file.' }
         Record-Hotkey 'screenshot_manager' @(0x10, 0x2C)
         Apply-Changes 'Applied'
@@ -495,8 +495,11 @@ switch ($Action) {
     'Invalid' {
         Page 'Hotkeys'
         Record-Hotkey 'screenshot_manager' @(0x11, 0x12, 0x2C)
-        Apply-Changes '*different shortcuts*'
+        Apply-Changes 'Ctrl + Alt + PrintScreen is assigned to both Region capture and Screenshot manager.'
         Record-Hotkey 'screenshot_manager' @(0x11, 0x10, 0x2C)
+        Record-Hotkey 'save' @(0x11, 0x12, 0x2C)
+        Apply-Changes 'Ctrl + Alt + PrintScreen is assigned to both Region capture and Save capture.'
+        Record-Hotkey 'save' @(0x77)
     }
     'Read' {
         Page 'Capture'
