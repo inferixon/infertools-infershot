@@ -10,8 +10,9 @@ internal partial class SettingsWindow
 {
     private const double HotkeyLabelWidth = 166;
 
-    private sealed class BindingRow(string key, string value, TextBlock display)
+    private sealed class BindingRow(string key, string label, string value, TextBlock display)
     {
+        public string Label { get; } = label;
         public bool IsMouse { get; } = key is "line_start" or "line_finish" or "arrow_start" or "arrow_finish";
         public bool NeedsPrintScreen { get; } = key is "rectangle" or "fullscreen" or "screenshot_manager";
         public bool AllowsEscape { get; } = key == "cancel";
@@ -33,7 +34,7 @@ internal partial class SettingsWindow
                 Foreground = (Brush)FindResource("Accent"), TextWrapping = TextWrapping.Wrap
             };
             AutomationProperties.SetAutomationId(display, "Hotkey_" + key);
-            var binding = new BindingRow(key, value, display);
+            var binding = new BindingRow(key, label, value, display);
             shortcuts.Add(key, binding);
             var field = new DockPanel { Background = Brushes.Transparent };
             var gear = new GalleryButton("settings", $"Change {label.ToLowerInvariant()} shortcut", () =>
@@ -66,9 +67,19 @@ internal partial class SettingsWindow
 
     private void StoreBinding(string value)
     {
-        if (recording is null) return;
-        recording.Value = value;
+        if (recording is not { } row) return;
+        var existing = shortcuts.Values.FirstOrDefault(other => other != row && other.Value == value);
+        var conflict = existing?.Label ?? (row.IsMouse ? null : ReservedHotkeyLabel(Shortcut.Parse(value)));
+        if (conflict is not null)
+        {
+            StopRecording();
+            ShowHotkeyConflict($"{Shortcut.FormatForDisplay(value)} is already used by {conflict}.");
+            DraftChanged();
+            return;
+        }
+        row.Value = value;
         StopRecording();
+        if (showingHotkeyConflict) ClearStatus();
         DraftChanged();
     }
 

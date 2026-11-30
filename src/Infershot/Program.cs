@@ -239,6 +239,7 @@ internal sealed class Program : Application
         if (swallowingHelp) return true;
         if (exiting) return false;
         if (CurrentModifiers() != ModifierKeys.None) return false;
+        if (setup?.IsRecording == true) return false;
 
         var foreground = Native.GetForegroundWindow();
         if (!Native.IsWindowVisible(foreground)) return false;

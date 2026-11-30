@@ -39,6 +39,7 @@ internal partial class SettingsWindow : Window
     private readonly GalleryButton applyButton;
     private readonly GalleryButton closeButton;
     private SettingsDraft? savedDraft;
+    private bool showingHotkeyConflict;
 
     private sealed record SettingsDraft(
         (string Folder, string Format, int Quality, string Font, int Points) Fields,
@@ -417,8 +418,8 @@ internal partial class SettingsWindow : Window
                                       or ArgumentException or NotSupportedException or System.Text.Json.JsonException
                                       or SecurityException or COMException)
         {
-            StatusText.Foreground = new SolidColorBrush(Color.FromRgb(255, 170, 173));
-            StatusText.Text = error.Message;
+            if (error is HotkeyConflictException) ShowHotkeyConflict(error.Message);
+            else ShowSettingsError(error.Message);
         }
         finally
         {
@@ -458,12 +459,31 @@ internal partial class SettingsWindow : Window
     {
         StatusText.Foreground = (Brush)FindResource("Ink");
         StatusText.Text = AppliedText;
+        FadeOut(SettingsFooter, TimeSpan.FromSeconds(2), FinishApplied);
+    }
+
+    private void ShowSettingsError(string message)
+    {
+        StatusText.Foreground = new SolidColorBrush(Color.FromRgb(255, 170, 173));
+        StatusText.Text = message;
+    }
+
+    private void ShowHotkeyConflict(string message)
+    {
+        ClearStatus();
+        showingHotkeyConflict = true;
+        ShowSettingsError(message);
+        FadeOut(StatusText, TimeSpan.FromSeconds(3), ClearStatus);
+    }
+
+    private static void FadeOut(FrameworkElement element, TimeSpan delay, Action finished)
+    {
         var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? 220 : 0))
         {
-            BeginTime = TimeSpan.FromSeconds(2)
+            BeginTime = delay
         };
-        fade.Completed += (_, _) => FinishApplied();
-        SettingsFooter.BeginAnimation(OpacityProperty, fade);
+        fade.Completed += (_, _) => finished();
+        element.BeginAnimation(OpacityProperty, fade);
     }
 
     private void FinishApplied()
@@ -475,26 +495,32 @@ internal partial class SettingsWindow : Window
 
     private void ClearStatus()
     {
+        showingHotkeyConflict = false;
         StatusText.Text = "";
+        StatusText.BeginAnimation(OpacityProperty, null);
         SettingsFooter.BeginAnimation(OpacityProperty, null);
     }
 
     private static void ValidateBindings(CaptureSettings settings)
     {
-        var assigned = new Dictionary<Shortcut, string>
-        {
-            [new Shortcut(Key.Enter, ModifierKeys.Control)] = "Commit text",
-            [new Shortcut(Key.F1, ModifierKeys.None)] = "Help"
-        };
+        var assigned = new Dictionary<Shortcut, string>();
         foreach (var (_, label, binding) in KeyboardHotkeys(settings))
         {
-            if (assigned.TryGetValue(binding, out var other))
-                throw new FormatException($"{binding.DisplayText} is assigned to both {other} and {label}.");
+            var other = ReservedHotkeyLabel(binding) ?? assigned.GetValueOrDefault(binding);
+            if (other is not null)
+                throw new HotkeyConflictException($"{binding.DisplayText} is assigned to both {other} and {label}.");
             assigned.Add(binding, label);
         }
-        var markup = settings.Markup;
-        if (markup.LineStart == markup.ArrowStart)
-            throw new FormatException("Starting a line and starting an arrow need different shortcuts.");
+        if (settings.Markup.LineStart == settings.Markup.ArrowStart)
+            throw new HotkeyConflictException("Starting a line and starting an arrow need different shortcuts.");
     }
 
+    private sealed class HotkeyConflictException(string message) : FormatException(message);
+
+    private static string? ReservedHotkeyLabel(Shortcut binding) => (binding.Key, binding.Modifiers) switch
+    {
+        (Key.Enter, ModifierKeys.Control) => "Commit text",
+        (Key.F1, ModifierKeys.None) => "Help",
+        _ => null
+    };
 }

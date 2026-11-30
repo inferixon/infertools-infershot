@@ -410,11 +410,12 @@ switch ($Action) {
     }
     'RemoveLastStamp' {
         Remove-StampDraft 'Stamp second'
-        Page 'Hotkeys'
-        Record-Hotkey 'screenshot_manager' @(0x2C)
-        Apply-Changes 'PrintScreen is assigned to both Region capture and Screenshot manager.'
+        Page 'Capture'
+        $previousFolder = (By-Id 'ScreenshotFolder').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+        Set-Value 'ScreenshotFolder' $StampPath
+        Apply-Changes 'The screenshot path points to a file.'
         if (!(Test-Path -LiteralPath $StampPath -PathType Leaf)) { throw 'Failed Apply removed a stamp file.' }
-        Record-Hotkey 'screenshot_manager' @(0x10, 0x2C)
+        Set-Value 'ScreenshotFolder' $previousFolder
         Apply-Changes 'Applied'
     }
     'StampOnly' {
@@ -495,11 +496,23 @@ switch ($Action) {
     'Invalid' {
         Page 'Hotkeys'
         Record-Hotkey 'screenshot_manager' @(0x11, 0x12, 0x2C)
-        Apply-Changes 'Ctrl + Alt + PrintScreen is assigned to both Region capture and Screenshot manager.'
-        Record-Hotkey 'screenshot_manager' @(0x11, 0x10, 0x2C)
+        [void](Wait-Element {
+            if ((By-Id 'Status').Current.Name -eq 'Ctrl + Alt + PrintScreen is already used by Region capture.') { $true }
+        } 'duplicate manager shortcut feedback')
+        if ((By-Id 'Hotkey_screenshot_manager').Current.Name -ne 'Ctrl + Shift + PrintScreen') { throw 'Duplicate replaced the manager shortcut.' }
+        [void](Wait-Element { if (!(By-Id 'Status').Current.Name) { $true } } 'duplicate feedback fades out')
         Record-Hotkey 'save' @(0x11, 0x12, 0x2C)
-        Apply-Changes 'Ctrl + Alt + PrintScreen is assigned to both Region capture and Save capture.'
+        [void](Wait-Element {
+            if ((By-Id 'Status').Current.Name -eq 'Ctrl + Alt + PrintScreen is already used by Region capture.') { $true }
+        } 'duplicate save shortcut feedback')
+        if ((By-Id 'Hotkey_save').Current.Name -ne 'F8') { throw 'Duplicate replaced the save shortcut.' }
+        Record-Hotkey 'save' @(0x78)
+        [void](Wait-Element { if (!(By-Id 'Status').Current.Name) { $true } } 'resolved save conflict clears before Apply')
         Record-Hotkey 'save' @(0x77)
+        Record-Hotkey 'save' @(0x70)
+        [void](Wait-Element {
+            if ((By-Id 'Status').Current.Name -eq 'F1 is already used by Help.') { $true }
+        } 'reserved Help shortcut feedback')
     }
     'Read' {
         Page 'Capture'
