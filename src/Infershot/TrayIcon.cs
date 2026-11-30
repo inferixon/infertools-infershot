@@ -8,6 +8,7 @@ namespace Infershot;
 internal sealed class TrayIcon : IDisposable
 {
     private const int Notification = 0x8001;
+    private const uint UseGuid = 0x20;
     private const string WindowName = "InferShot Tray";
     private const string SettingsMessage = "InferShot.OpenSettings.d550da51";
     private readonly Drawing.Icon icon;
@@ -35,7 +36,7 @@ internal sealed class TrayIcon : IDisposable
         data = new NotificationData
         {
             Size = (uint)Marshal.SizeOf<NotificationData>(), Window = window.Handle, Id = 1,
-            Flags = 0xA7, Callback = Notification, Icon = icon.Handle, Tip = "InferShot",
+            Flags = 0x87 | UseGuid, Callback = Notification, Icon = icon.Handle, Tip = "InferShot",
             Info = "", InfoTitle = "", Version = 4,
             Guid = new Guid("d550da51-2ef3-4268-b668-1bd28f802bb5")
         };
@@ -44,7 +45,15 @@ internal sealed class TrayIcon : IDisposable
 
     private bool Add()
     {
-        if (!Notify(0, ref data)) return false;
+        if (!Notify(0, ref data))
+        {
+            // Explorer associates a GUID with the executable path. A moved or test copy can already own it.
+            if ((data.Flags & UseGuid) == 0) return false;
+            var fallback = data;
+            fallback.Flags &= ~UseGuid;
+            if (!Notify(0, ref fallback)) return false;
+            data = fallback;
+        }
         Notify(4, ref data);
         return true;
     }
