@@ -496,7 +496,8 @@ internal sealed class GalleryWindow : Window
         {
             trace($"gallery {action} failed: {error.Message}");
             UpdateStatus($"{action}: {error.Message}");
-            if (showError) MessageBox.Show(this, error.Message, action, MessageBoxButton.OK, MessageBoxImage.Error);
+            if (showError || error is GalleryImageChangedException)
+                MessageBox.Show(this, error.Message, action, MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {

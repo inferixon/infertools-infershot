@@ -2,6 +2,7 @@ const
   UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{{#AppGuid}}_is1';
   ConfigName = 'config.json';
   StampsDir = 'stamps';
+  InstanceMutex = 'Local\InferShot.Wpf';
   LineBreak = #13#10;
 
 var
@@ -183,7 +184,7 @@ begin
   InitializeTasks;
   Result := '';
   if not WizardSilent and not IsUpgrade and (DataChoice.SelectedValueIndex = 1) and
-    CheckForMutexes('Local\InferShot.Wpf') then
+    CheckForMutexes(InstanceMutex) then
     Result := 'Close InferShot before starting with fresh settings.';
 end;
 
@@ -253,12 +254,18 @@ var
 begin
   Result := False;
   Executable := ExpandConstant('{app}\Infershot.exe');
-  if FileExists(Executable) and
-    (not Exec(Executable, '--close-installed', '', SW_HIDE, ewWaitUntilTerminated, Status) or (Status <> 0)) then
+  { An idle installation can be removed even if its executable or runtime is damaged. }
+  if CheckForMutexes(InstanceMutex) then
   begin
-    SuppressibleMsgBox('InferShot could not close. Exit it from the tray and run the uninstall again.',
-      mbError, MB_OK, IDOK);
-    Exit;
+    if FileExists(Executable) then
+      if not Exec(Executable, '--close-installed', '', SW_HIDE, ewWaitUntilTerminated, Status) or
+        (Status <> 0) then Log('InferShot shutdown helper failed.');
+    if CheckForMutexes(InstanceMutex) then
+    begin
+      SuppressibleMsgBox('InferShot is still running. Exit it from the tray and run the uninstall again.',
+        mbError, MB_OK, IDOK);
+      Exit;
+    end;
   end;
 
   RemoveData := False;
@@ -278,7 +285,7 @@ var
   Failed: Boolean;
 begin
   if (Step <> usPostUninstall) or not RemoveData then Exit;
-  if CheckForMutexes('Local\InferShot.Wpf') then
+  if CheckForMutexes(InstanceMutex) then
   begin
     MsgBox('InferShot is still running. Its settings and stamps were kept.', mbInformation, MB_OK);
     Exit;

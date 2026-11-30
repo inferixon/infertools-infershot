@@ -7,24 +7,38 @@ using System.Windows.Media.Imaging;
 
 namespace Infershot;
 
-internal sealed record GalleryFile(string Path, DateTime Modified, bool IsSheet)
+internal sealed record GalleryFile(string Path, DateTime Modified, long Length, bool IsSheet)
 {
     public string Name => System.IO.Path.GetFileName(Path);
 }
 
 internal sealed record GalleryScan(IReadOnlyList<GalleryItem> Items);
 
-internal sealed class GalleryItem(GalleryFile file, byte[] source, int width, int height, BitmapSource thumbnail)
+internal sealed class GalleryImageChangedException(string name)
+    : IOException($"“{name}” changed or is unavailable. Reopen Screenshot Manager and try again.");
+
+internal sealed class GalleryItem(GalleryFile file, int width, int height, BitmapSource thumbnail)
 {
     public GalleryFile File { get; } = file;
     public int Width { get; } = width;
     public int Height { get; } = height;
     public BitmapSource Thumbnail { get; } = thumbnail;
 
-    public BitmapSource FullImage() => Decode(source);
-    public static BitmapSource Decode(byte[] bytes, int decodeWidth = 0, int decodeHeight = 0)
+    public BitmapSource FullImage() => GalleryStorage.ReadFullImage(this);
+}
+
+internal static class GalleryStorage
+{
+    private const long MaximumPixels = 100_000_000;
+    private const long MaximumFileBytes = 128 * 1024 * 1024;
+    private const int ThumbnailBudgetBytes = 48 * 1024 * 1024;
+    private const int ThumbnailBytesPerPixel = 4;
+    private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
+        { ".png", ".jpg", ".jpeg", ".bmp", ".webp" };
+
+    private static BitmapSource Decode(Stream stream, int decodeWidth = 0, int decodeHeight = 0)
     {
-        using var stream = new MemoryStream(bytes, writable: false);
+        stream.Position = 0;
         var image = new BitmapImage();
         image.BeginInit();
         image.CreateOptions = BitmapCreateOptions.PreservePixelFormat;
@@ -36,13 +50,55 @@ internal sealed class GalleryItem(GalleryFile file, byte[] source, int width, in
         image.Freeze();
         return image;
     }
-}
+    private static FileStream OpenImage(GalleryFile file)
+    {
+        if (!CanMove(file.Path)) throw new GalleryImageChangedException(file.Name);
+        var stream = File.Open(file.Path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            if (stream.Length != file.Length || File.GetLastWriteTimeUtc(stream.SafeFileHandle) != file.Modified)
+                throw new GalleryImageChangedException(file.Name);
+            return stream;
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
+    }
 
-internal static class GalleryStorage
-{
-    private const long MaximumPixels = 100_000_000;
-    private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
-        { ".png", ".jpg", ".jpeg", ".bmp", ".webp" };
+    internal static BitmapSource ReadFullImage(GalleryItem item)
+    {
+        using var stream = OpenImage(item.File);
+        // Verify the dimensions before decoding in case a replacement preserved file metadata.
+        if (Dimensions(stream) != (item.Width, item.Height))
+            throw new GalleryImageChangedException(item.File.Name);
+        return Decode(stream);
+    }
+
+    private static (int Width, int Height) Dimensions(Stream stream)
+    {
+        var frame = BitmapDecoder.Create(stream,
+            BitmapCreateOptions.DelayCreation | BitmapCreateOptions.PreservePixelFormat,
+            BitmapCacheOption.None).Frames[0];
+        return (frame.PixelWidth, frame.PixelHeight);
+    }
+
+    private static BitmapSource Thumbnail(Stream stream, int width, int height, int size)
+    {
+        var image = width >= height
+            ? Decode(stream, Math.Min(size, width))
+            : Decode(stream, decodeHeight: Math.Min(size, height));
+        var pixels = new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
+        var stride = pixels.PixelWidth * ThumbnailBytesPerPixel;
+        var buffer = new byte[stride * pixels.PixelHeight];
+        pixels.CopyPixels(buffer, stride, 0);
+        // Keep only the preview pixels, releasing the decoder and its source.
+        var preview = BitmapSource.Create(pixels.PixelWidth, pixels.PixelHeight, pixels.DpiX, pixels.DpiY,
+            PixelFormats.Bgra32, null, buffer, stride);
+        preview.Freeze();
+        return preview;
+    }
 
     public static string RecoveryFolder => Path.Combine(CaptureSettings.UserStateFolder, "Trash");
 
@@ -54,8 +110,8 @@ internal static class GalleryStorage
         {
             if ((file.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0) continue;
             var sheet = file.Name.StartsWith("ScreenSheet-", StringComparison.OrdinalIgnoreCase);
-            if (ImageExtensions.Contains(file.Extension))
-                yield return new GalleryFile(file.FullName, file.LastWriteTimeUtc, sheet);
+            if (ImageExtensions.Contains(file.Extension) && file.Length is > 0 and <= MaximumFileBytes)
+                yield return new GalleryFile(file.FullName, file.LastWriteTimeUtc, file.Length, sheet);
         }
     }
 
@@ -67,24 +123,18 @@ internal static class GalleryStorage
         var shotCount = 0;
         var sheetCount = 0;
         var limit = settings.Gallery.Limit;
+        // Reserve room for the configured number of both screenshots and sheets, even if every preview is square.
+        thumbnailSize = Math.Min(thumbnailSize,
+            (int)Math.Sqrt(ThumbnailBudgetBytes / (2L * limit * ThumbnailBytesPerPixel)));
         foreach (var file in files)
         {
             if ((file.IsSheet ? sheetCount : shotCount) >= limit) continue;
             try
             {
-                byte[] bytes = File.ReadAllBytes(file.Path);
-                using var stream = new MemoryStream(bytes, writable: false);
-                var frame = BitmapDecoder.Create(stream,
-                    BitmapCreateOptions.DelayCreation | BitmapCreateOptions.PreservePixelFormat,
-                    BitmapCacheOption.None).Frames[0];
-                var (width, height) = (frame.PixelWidth, frame.PixelHeight);
+                using var stream = OpenImage(file);
+                var (width, height) = Dimensions(stream);
                 if (width <= 0 || height <= 0 || (long)width * height > MaximumPixels) continue;
-                // Decode a small preview once. Full-size pixels are needed only
-                // for copy, sheets or archive, and always come from this snapshot.
-                var preview = width >= height
-                    ? GalleryItem.Decode(bytes, Math.Min(thumbnailSize, width))
-                    : GalleryItem.Decode(bytes, decodeHeight: Math.Min(thumbnailSize, height));
-                items.Add(new GalleryItem(file, bytes, width, height, preview));
+                items.Add(new GalleryItem(file, width, height, Thumbnail(stream, width, height, thumbnailSize)));
                 if (file.IsSheet) sheetCount++;
                 else shotCount++;
                 if (shotCount == limit && sheetCount == limit) break;

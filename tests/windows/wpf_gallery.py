@@ -73,6 +73,9 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
     nested_file = fixture(nested / first.name, 600, (5, 5), (10, 10, 10))
     sidecar = screens / "notes.txt"
     sidecar.write_text("keep", encoding="utf-8")
+    oversized = fixture(screens / "oversized.png", 700, (10, 10), (40, 80, 120))
+    with oversized.open("r+b") as image:
+        image.truncate(128 * 1024 * 1024 + 1)
 
     recovery = folder / "profile" / "Infershot" / "Trash"
     write()
@@ -188,13 +191,24 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
         assert max(abs(a-b) for a,b in zip(saved_sheet.getpixel((x+2, y+2)), color)) <= 4, name
     assert ImageChops.difference(saved_sheet, clipboard(size)).getbbox() is None, name
 
+    archive = screens / "infershot-captures.zip"
+
+    def save_archive():
+        action(4)
+        dialog = wait_for(lambda: find_window(pid, lambda text: text == "Save screenshot archive"), f"{name} ZIP dialog")
+        focus_test_window(dialog)
+        chord(0x0D)
+
     jpeg_bytes = second.read_bytes()
     Image.new("RGB", (20, 20), (60, 64, 66)).save(second)
-    action(4)
-    dialog = wait_for(lambda: find_window(pid, lambda text: text == "Save screenshot archive"), f"{name} ZIP dialog")
-    focus_test_window(dialog)
+    save_archive()
+    changed = wait_for(lambda: find_window(pid, lambda text: text == "Save archive"), f"{name} changed image error")
+    assert not archive.exists() and not list(screens.glob(".infershot-*.tmp")), name
+    focus_test_window(changed)
     chord(0x0D)
-    archive = screens / "infershot-captures.zip"
+    second.write_bytes(jpeg_bytes)
+    os.utime(second, (400, 400))
+    save_archive()
     stats("Saved archive – 2 screenshots")
 
     def archive_bytes():
@@ -209,8 +223,6 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
         for filename, expected in zip(names, [(160, 90), (136, 120)]):
             with Image.open(BytesIO(zipped.read(filename))) as image:
                 assert image.size == expected and image.format == "PNG", (name, filename)
-    second.write_bytes(jpeg_bytes)
-    os.utime(second, (400, 400))
 
     drag(tile(1))
     stats("1 selected / 3 captures")
