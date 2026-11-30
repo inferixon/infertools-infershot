@@ -30,8 +30,10 @@ internal sealed class AnnotationToolbar : Canvas
     private sealed record Entry(Border Slot, Button Button, Image Icon, Func<bool>? Selected, Func<bool>? Enabled);
 
     private readonly List<Entry> entries = [];
+    private readonly int actionIndex;
+    private double layoutWidth;
 
-    public AnnotationToolbar(double maxWidth, MarkupOptions options, ToolbarOptions layout, Func<ToolbarTool?> selectedTool,
+    public AnnotationToolbar(MarkupOptions options, ToolbarOptions layout, Func<ToolbarTool?> selectedTool,
         Func<int> selectedColor, Func<int> selectedWidth, Action<ToolbarTool> selectTool, Action<int> selectColor,
         Action<int> selectWidth, Action undo, Action redo, Action erase, Func<bool> canUndo, Func<bool> canRedo)
     {
@@ -54,7 +56,7 @@ internal sealed class AnnotationToolbar : Canvas
                     drawing.DrawLine(AnnotationInk.Stroke(IconInk, Math.Min(12, width)), new(8, 25), new(26, 9))),
                 () => selectWidth(width), () => selectedWidth() == width);
         }
-        var actionIndex = entries.Count;
+        actionIndex = entries.Count;
         foreach (var tool in tools.Skip(firstAction)) AddTool(tool);
 
         void AddTool(ToolbarTool tool)
@@ -69,6 +71,18 @@ internal sealed class AnnotationToolbar : Canvas
             }
         }
 
+        Visibility = Visibility.Collapsed;
+        // The gaps are transparent to capture gestures, but disabled buttons
+        // consume clicks just like the corresponding Python hitboxes.
+        MouseDown += (_, e) => e.Handled = true;
+        MouseUp += (_, e) => e.Handled = true;
+        Refresh();
+    }
+
+    private void LayoutButtons(double maxWidth)
+    {
+        if (layoutWidth == maxWidth) return;
+        layoutWidth = maxWidth;
         var x = 0;
         var y = 0;
         var widest = 0;
@@ -88,20 +102,21 @@ internal sealed class AnnotationToolbar : Canvas
         }
         Width = widest;
         Height = y + ButtonSize;
-        Visibility = Visibility.Collapsed;
-        // The gaps are transparent to capture gestures, but disabled buttons
-        // consume clicks just like the corresponding Python hitboxes.
-        MouseDown += (_, e) => e.Handled = true;
-        MouseUp += (_, e) => e.Handled = true;
-        Refresh();
     }
 
-    public void Place(Rect selection, double screenWidth, double screenHeight)
+    public void Place(Rect selection, Rect monitor)
     {
-        var y = selection.Top >= Height + Gap ? selection.Top - Height - Gap
-            : selection.Bottom + Height + Gap <= screenHeight ? selection.Bottom + Gap
-            : Math.Clamp(selection.Top + Gap, 0, Math.Max(0, screenHeight - Height));
-        SetLeft(this, Math.Clamp(selection.Left, 0, Math.Max(0, screenWidth - Width)));
+        LayoutButtons(monitor.Width);
+        var scale = Math.Min(1, Math.Min(monitor.Width / Math.Max(1, Width), monitor.Height / Height));
+        if (scale == 1) RenderTransform = Transform.Identity;
+        else if (RenderTransform is not ScaleTransform current || current.ScaleX != scale)
+            RenderTransform = new ScaleTransform(scale, scale);
+        var width = Width * scale;
+        var height = Height * scale;
+        var y = selection.Top - height - Gap >= monitor.Top ? selection.Top - height - Gap
+            : selection.Bottom + height + Gap <= monitor.Bottom ? selection.Bottom + Gap
+            : Math.Clamp(selection.Top + Gap, monitor.Top, Math.Max(monitor.Top, monitor.Bottom - height));
+        SetLeft(this, Math.Clamp(selection.Left, monitor.Left, Math.Max(monitor.Left, monitor.Right - width)));
         SetTop(this, y);
         Visibility = Visibility.Visible;
     }

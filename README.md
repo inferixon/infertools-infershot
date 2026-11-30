@@ -14,6 +14,7 @@ an InferShot window to close the open tools and switch to Help.
 
 - Move or resize the selection and mark it up with freehand strokes, lines,
   arrows, double arrows, rectangles, stamps, and multiline text.
+- The selection and its toolbar stay on the monitor where the drag starts.
 - Choose a color and stroke width. Undo, redo, or clear annotations in the frame.
 - Save numbered PNG or JPEG files. Clipboard copying starts enabled.
 

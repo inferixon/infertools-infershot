@@ -65,17 +65,23 @@ internal static class Native
 
     internal static Int32Rect WorkAreaAtCursor() => CursorMonitorBounds(workArea: true);
     internal static Int32Rect MonitorAtCursor() => CursorMonitorBounds(workArea: false);
+    internal static Int32Rect MonitorAtPoint(int x, int y) => MonitorBounds(new ScreenPoint { X = x, Y = y }, workArea: false);
 
-    private static Int32Rect CursorMonitorBounds(bool workArea)
+    private static Int32Rect CursorMonitorBounds(bool workArea) =>
+        GetCursorPos(out var point) ? MonitorBounds(point, workArea) : PrimaryMonitorBounds();
+
+    private static Int32Rect MonitorBounds(ScreenPoint point, bool workArea)
     {
         var info = new MonitorInfo { Size = (uint)Marshal.SizeOf<MonitorInfo>() };
-        if (GetCursorPos(out var point) && GetMonitorInfo(MonitorFromPoint(point, 2), ref info))
+        if (GetMonitorInfo(MonitorFromPoint(point, 2), ref info))
         {
             var rect = workArea ? info.Work : info.Monitor;
             return new Int32Rect(rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top);
         }
-        return new Int32Rect(0, 0, VirtualMetric(0), VirtualMetric(1));
+        return PrimaryMonitorBounds();
     }
+
+    private static Int32Rect PrimaryMonitorBounds() => new(0, 0, VirtualMetric(0), VirtualMetric(1));
 
     internal static void FocusWindow(nint hwnd)
     {

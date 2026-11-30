@@ -16,6 +16,7 @@ internal sealed partial class SelectionWindow : Window
 {
     private const int Minimum = 8;
     private const int HandleHit = 10;
+    private const int HandleRadius = 4;
     private static readonly Brush Frame = FrozenBrush(255, 0, 212, 255);
     private static readonly Brush Shade = FrozenBrush(133, 0, 0, 0);
     private static readonly Pen FramePen = FrozenPen(Frame, 2);
@@ -43,6 +44,7 @@ internal sealed partial class SelectionWindow : Window
     private TextBox? editor;
     private Point editorOrigin;
     private Rect selection = Rect.Empty;
+    private Rect selectionMonitor = Rect.Empty;
     private Rect initial;
     private Rect textDraft = Rect.Empty;
     private Point anchor;
@@ -86,7 +88,7 @@ internal sealed partial class SelectionWindow : Window
             Source = desktop.Image, Width = surface.Width, Height = surface.Height, IsHitTestVisible = false
         });
         surface.Children.Add(new VisualHost(chrome) { IsHitTestVisible = false });
-        toolbar = new AnnotationToolbar(surface.Width, settings.Markup, settings.Toolbar, () => activeTool, () => colorIndex, () => width,
+        toolbar = new AnnotationToolbar(settings.Markup, settings.Toolbar, () => activeTool, () => colorIndex, () => width,
             SelectTool, SelectColor, SelectWidth, () => NavigateHistory(false), () => NavigateHistory(true),
             ClearAnnotations, () => history.CanUndo || draft is not null, () => history.CanRedo);
         surface.Children.Add(toolbar);
@@ -149,9 +151,20 @@ internal sealed partial class SelectionWindow : Window
         var point = Pointer(e);
         if (TryBeginMark(point, e.ChangedButton)) { e.Handled = true; return; }
         if (e.ChangedButton != MouseButton.Left) return;
+        var mode = HitTest(point);
+        if (mode == Drag.New)
+        {
+            var desktopBounds = desktop.Bounds;
+            var monitor = Native.MonitorAtPoint(desktopBounds.X + (int)point.X, desktopBounds.Y + (int)point.Y);
+            var local = new Rect(monitor.X - desktopBounds.X, monitor.Y - desktopBounds.Y, monitor.Width, monitor.Height);
+            local.Intersect(new Rect(0, 0, surface.Width, surface.Height));
+            if (local.IsEmpty || local.Width < Minimum || local.Height < Minimum) return;
+            selectionMonitor = local;
+            point = ClampToMonitor(point);
+        }
         anchor = point;
         initial = selection;
-        drag = HitTest(anchor);
+        drag = mode;
         if (drag == Drag.Move && tool == Tool.Text) drag = Drag.Text;
         if (drag == Drag.New) selection = new Rect(anchor, anchor);
         surface.CaptureMouse();
@@ -213,7 +226,8 @@ internal sealed partial class SelectionWindow : Window
 
     private Drag HitTest(Point point)
     {
-        if (!HasSelection) return Drag.New;
+        if (!HasSelection || !selectionMonitor.Contains(point) ||
+            point.X == selectionMonitor.Right || point.Y == selectionMonitor.Bottom) return Drag.New;
         foreach (var (mode, x, y) in Handles)
         {
             var center = HandleAt(x, y);
@@ -224,18 +238,27 @@ internal sealed partial class SelectionWindow : Window
     }
 
     private Point HandleAt(double x, double y) =>
-        new(Math.Floor(selection.X + selection.Width * x), Math.Floor(selection.Y + selection.Height * y));
+        new(Math.Clamp(Math.Floor(selection.X + selection.Width * x),
+                selectionMonitor.Left + HandleRadius, selectionMonitor.Right - HandleRadius),
+            Math.Clamp(Math.Floor(selection.Y + selection.Height * y),
+                selectionMonitor.Top + HandleRadius, selectionMonitor.Bottom - HandleRadius));
+
+    private Point ClampToMonitor(Point point) =>
+        // The pointer stops on the last pixel. Include that pixel in the capture.
+        new(point.X >= selectionMonitor.Right - 1 ? selectionMonitor.Right : Math.Max(point.X, selectionMonitor.Left),
+            point.Y >= selectionMonitor.Bottom - 1 ? selectionMonitor.Bottom : Math.Max(point.Y, selectionMonitor.Top));
 
     private void UpdateDrag(Point point)
     {
+        point = ClampToMonitor(point);
         switch (drag)
         {
             case Drag.New:
                 selection = new Rect(anchor, point);
                 break;
             case Drag.Move:
-                selection = new Rect(Math.Clamp(initial.X + point.X - anchor.X, 0, surface.Width - initial.Width),
-                    Math.Clamp(initial.Y + point.Y - anchor.Y, 0, surface.Height - initial.Height),
+                selection = new Rect(Math.Clamp(initial.X + point.X - anchor.X, selectionMonitor.Left, selectionMonitor.Right - initial.Width),
+                    Math.Clamp(initial.Y + point.Y - anchor.Y, selectionMonitor.Top, selectionMonitor.Bottom - initial.Height),
                     initial.Width, initial.Height);
                 break;
             case Drag.Text:
@@ -272,14 +295,17 @@ internal sealed partial class SelectionWindow : Window
         drawing.DrawDrawing(history.Scene);
         drawing.DrawDrawing(preview);
         drawing.Pop();
+        drawing.PushClip(new RectangleGeometry(selectionMonitor));
         drawing.DrawRectangle(null, FramePen, selection);
         foreach (var (_, x, y) in Handles)
         {
             var center = HandleAt(x, y);
-            drawing.DrawRectangle(Frame, null, new Rect(center.X - 4, center.Y - 4, 8, 8));
+            drawing.DrawRectangle(Frame, null, new Rect(center.X - HandleRadius, center.Y - HandleRadius,
+                HandleRadius * 2, HandleRadius * 2));
         }
         if (!textDraft.IsEmpty) drawing.DrawRectangle(null, inkPen, textDraft);
-        toolbar.Place(selection, surface.Width, surface.Height);
+        drawing.Pop();
+        toolbar.Place(selection, selectionMonitor);
     }
 
     private FormattedText LayoutText(string value, double fontPixels) =>
