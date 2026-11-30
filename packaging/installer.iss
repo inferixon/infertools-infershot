@@ -67,7 +67,7 @@ Type: dirifempty; Name: "{group}"; Tasks: not startmenu; Check: IsExistingInstal
 Type: files; Name: "{userdesktop}\InferShot.lnk"; Tasks: not desktopicon; Check: IsExistingInstall
 
 [Registry]
-Root: HKCU; Subkey: "{#StartupKey}"; ValueType: string; ValueName: "{#StartupName}"; ValueData: """{app}\Infershot.exe"""; Tasks: startup; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "{#StartupKey}"; ValueType: string; ValueName: "{#StartupName}"; ValueData: "{code:StartupCommand}"; Tasks: startup; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "{#StartupKey}"; ValueType: none; ValueName: "{#StartupName}"; Tasks: not startup; Flags: deletevalue uninsdeletevalue
 
 [Run]

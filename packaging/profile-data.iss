@@ -1,6 +1,7 @@
 const
   UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{{#AppGuid}}_is1';
   ConfigName = 'config.json';
+  ConfigLockName = 'config.json.lock';
   StampsDir = 'stamps';
   InstanceMutex = 'Local\InferShot.Wpf';
   LineBreak = #13#10;
@@ -39,6 +40,81 @@ begin
   for I := 1 to 64 do
     if Pos(Name[I], '0123456789abcdef') = 0 then Exit;
   Result := True;
+end;
+
+function HasConfigLock(const Root: String): Boolean;
+var
+  Path: String;
+  Size: Int64;
+begin
+  Path := AddBackslash(Root) + ConfigLockName;
+  Result := IsRegularPath(Root, True) and IsRegularPath(Path, False) and
+    FileSize64(Path, Size) and (Size = 0);
+end;
+
+function LegacyStartupLink(const ExpectedExe: String; var Arguments: String): String;
+var
+  StartupDir, Path, Target: String;
+  Script, Link, Shell, Folder, Item: Variant;
+begin
+  Result := '';
+  Arguments := '';
+  StartupDir := ExpandConstant('{userstartup}');
+  Path := AddBackslash(StartupDir) + 'InferShot.lnk';
+  if not IsRegularPath(StartupDir, True) or not IsRegularPath(Path, False) then Exit;
+  try
+    Script := CreateOleObject('WScript.Shell');
+    Link := Script.CreateShortcut(Path);
+    Target := Link.TargetPath;
+    if CompareText(ExtractFileName(Target), 'Infershot.exe') <> 0 then Exit;
+    if ExpectedExe <> '' then
+    begin
+      { Uninstall owns the link to this installation, even if the EXE is missing. }
+      if CompareText(Target, ExpectedExe) <> 0 then Exit;
+    end
+    else
+    begin
+      if not IsRegularPath(Target, False) then Exit;
+      Shell := CreateOleObject('Shell.Application');
+      Folder := Shell.NameSpace(ExtractFileDir(Target));
+      Item := Folder.ParseName(ExtractFileName(Target));
+      if Item.ExtendedProperty('System.Software.ProductName') <> 'InferShot' then Exit;
+    end;
+    Arguments := Link.Arguments;
+    Result := Path;
+  except
+    Log('Could not read the previous InferShot Startup shortcut.');
+  end;
+end;
+
+procedure RemoveLegacyStartupLink(const ExpectedExe: String);
+var
+  Path, Arguments: String;
+begin
+  Path := LegacyStartupLink(ExpectedExe, Arguments);
+  if (Path <> '') and not DeleteFile(Path) then
+    SuppressibleMsgBox('Could not remove the previous InferShot Startup shortcut.', mbError, MB_OK, IDOK);
+end;
+
+function HasStartupRunValue: Boolean;
+var
+  Command: String;
+begin
+  Result := RegQueryStringValue(HKCU, '{#StartupKey}', '{#StartupName}', Command) and (Command <> '');
+end;
+
+function StartupCommand(Param: String): String;
+var
+  Arguments, Previous: String;
+begin
+  Result := '"' + ExpandConstant('{app}\Infershot.exe') + '"';
+  if RegQueryStringValue(HKCU, '{#StartupKey}', '{#StartupName}', Previous) and (Previous <> '') then
+  begin
+    if CompareText(Copy(Previous, 1, Length(Result) + 1), Result + ' ') = 0 then Result := Previous;
+    Exit;
+  end;
+  if (LegacyStartupLink('', Arguments) <> '') and (Arguments <> '') then
+    Result := Result + ' ' + Arguments;
 end;
 
 function IsManagedFile(const Root, Relative: String): Boolean;
@@ -143,7 +219,7 @@ end;
 procedure InitializeTasks;
 var
   I: Integer;
-  Arg, Command, Tasks: String;
+  Arg, Arguments, Tasks: String;
   KeepStartMenu, KeepDesktopIcon: Boolean;
 begin
   if TasksInitialized then Exit;
@@ -167,7 +243,7 @@ begin
   else Tasks := '!startmenu';
   if KeepDesktopIcon then Tasks := Tasks + ',desktopicon'
   else Tasks := Tasks + ',!desktopicon';
-  if RegQueryStringValue(HKCU, '{#StartupKey}', '{#StartupName}', Command) and (Command <> '') then
+  if HasStartupRunValue or (LegacyStartupLink('', Arguments) <> '') then
     Tasks := Tasks + ',startup'
   else
     Tasks := Tasks + ',!startup';
@@ -233,6 +309,11 @@ procedure CurStepChanged(Step: TSetupStep);
 var
   Backup: String;
 begin
+  if Step = ssDone then
+  begin
+    if not WizardIsTaskSelected('startup') or HasStartupRunValue then RemoveLegacyStartupLink('');
+    Exit;
+  end;
   if (Step <> ssPostInstall) or WizardSilent or IsUpgrade or (DataChoice.SelectedValueIndex <> 1) then Exit;
   if BackUpProfile(ProfileDir, Backup) then
   begin
@@ -269,7 +350,7 @@ begin
   end;
 
   RemoveData := False;
-  if not UninstallSilent and HasManagedData then
+  if not UninstallSilent and (HasManagedData or HasConfigLock(ProfileDir)) then
     RemoveData := SuppressibleMsgBox(
       'Delete your InferShot settings and custom stamps? Choose No to keep them.' + LineBreak + LineBreak +
       'Screenshots, sheets, and files in recovery will stay where they are.',
@@ -284,6 +365,7 @@ var
   I: Integer;
   Failed: Boolean;
 begin
+  if Step = usUninstall then RemoveLegacyStartupLink(ExpandConstant('{app}\Infershot.exe'));
   if (Step <> usPostUninstall) or not RemoveData then Exit;
   if CheckForMutexes(InstanceMutex) then
   begin
@@ -299,6 +381,11 @@ begin
       Failed := True;
       Log('Could not remove InferShot data: ' + Files[I]);
     end;
+  if HasConfigLock(Root) and not DeleteFile(AddBackslash(Root) + ConfigLockName) then
+  begin
+    Failed := True;
+    Log('Could not remove InferShot settings lock.');
+  end;
   if Failed then MsgBox('Some InferShot settings or stamps could not be removed.', mbError, MB_OK)
   else
   begin
