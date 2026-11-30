@@ -261,9 +261,8 @@ internal sealed class AnnotationToolbar : Canvas
             case Tool.Arrow:
             case Tool.DoubleArrow:
                 Point start = new(7, 25), end = new(27, 9);
-                drawing.DrawLine(pen, start, end);
-                if (tool != Tool.Line) AnnotationInk.ArrowHead(drawing, IconInk, start, end, 10);
-                if (tool == Tool.DoubleArrow) AnnotationInk.ArrowHead(drawing, IconInk, end, start, 10);
+                if (tool == Tool.Line) drawing.DrawLine(pen, start, end);
+                else AnnotationInk.Arrow(drawing, start, end, pen, 10, tool == Tool.DoubleArrow);
                 break;
             case Tool.Rectangle:
                 drawing.DrawRectangle(null, AnnotationInk.Stroke(IconInk, 2), new Rect(8, 9, 18, 16));

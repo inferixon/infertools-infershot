@@ -71,6 +71,7 @@ internal sealed class AnnotationHistory(int limit)
 
 internal static class AnnotationInk
 {
+    private const double ArrowHeadAngle = 28 * Math.PI / 180;
     private static readonly Typeface QuestionFont = new("Segoe UI");
     private static readonly Point[][] RepairPolygons =
     [
@@ -132,25 +133,50 @@ internal static class AnnotationInk
             return;
         }
 
-        drawing.DrawLine(pen, start, end);
         if (kind is Tool.Arrow or Tool.DoubleArrow)
+            Arrow(drawing, start, end, pen, Math.Max(14, pen.Thickness * 5.4), kind == Tool.DoubleArrow);
+        else
+            drawing.DrawLine(pen, start, end);
+    }
+
+    internal static void Arrow(DrawingContext drawing, Point start, Point end, Pen pen, double headLength, bool doubleHead)
+    {
+        var delta = end - start;
+        var distance = delta.Length;
+        if (distance == 0) return;
+        var direction = delta / distance;
+        var headCount = doubleHead ? 2 : 1;
+        var depth = Math.Min(headLength * Math.Cos(ArrowHeadAngle), distance / headCount);
+        var back = direction * depth;
+        var side = ArrowHeadSide(direction, depth);
+        var endBase = end - back;
+        if (depth * headCount < distance)
+            drawing.DrawLine(pen, doubleHead ? start + back : start, endBase);
+        else if (doubleHead)
         {
-            var head = Math.Max(14, pen.Thickness * 5.4);
-            ArrowHead(drawing, pen.Brush, start, end, head);
-            if (kind == Tool.DoubleArrow) ArrowHead(drawing, pen.Brush, end, start, head);
+            Path(drawing, pen.Brush, null, [start, endBase + side, end, endBase - side], closed: true);
+            return;
         }
+
+        FillArrowHead(drawing, pen.Brush, end, endBase, side);
+        if (doubleHead)
+            FillArrowHead(drawing, pen.Brush, start, start + back, side);
     }
 
     internal static void ArrowHead(DrawingContext drawing, Brush fill, Point start, Point end, double length)
     {
-        var delta = start - end;
-        if (delta.LengthSquared == 0) return;
-        delta.Normalize();
-        const double angle = 28 * Math.PI / 180;
-        var back = delta * (length * Math.Cos(angle));
-        var side = new Vector(-delta.Y, delta.X) * (length * Math.Sin(angle));
-        Path(drawing, fill, null, [end, end + back + side, end + back - side], closed: true);
+        var direction = end - start;
+        if (direction.LengthSquared == 0) return;
+        direction.Normalize();
+        var depth = length * Math.Cos(ArrowHeadAngle);
+        FillArrowHead(drawing, fill, end, end - direction * depth, ArrowHeadSide(direction, depth));
     }
+
+    private static Vector ArrowHeadSide(Vector direction, double depth) =>
+        new Vector(-direction.Y, direction.X) * (depth * Math.Tan(ArrowHeadAngle));
+
+    private static void FillArrowHead(DrawingContext drawing, Brush fill, Point tip, Point baseCenter, Vector side) =>
+        Path(drawing, fill, null, [tip, baseCenter + side, baseCenter - side], closed: true);
 
     internal static void Stamp(DrawingContext drawing, Tool kind, Point center, double size, Pen pen, string? symbol = null)
     {

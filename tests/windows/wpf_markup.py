@@ -162,6 +162,12 @@ def exercise(name, at, open_capture, is_open, focus_overlay, folder, config, *, 
     assert 41 <= cross[2] - cross[0] <= 50 and question[3] - question[1] >= 53, (name, cross, question)
     for rect in [(455, 111, 497, 127), (557, 112, 610, 128), (645, 112, 696, 128)]:
         mark("green", rect, "arrowhead")
+    single = mark("green", regions[2][1], "single arrow bounds")
+    double = mark("green", regions[3][1], "double arrow bounds")
+    assert regions[2][1][0] + single[2] <= 506, (name, "shaft beyond single arrow tip", single)
+    double_left = regions[3][1][0]
+    assert double_left + double[0] >= 552 and double_left + double[2] <= 700, (
+        name, "shaft beyond a double arrow tip", double)
 
     all_tools = snap()
     click("undo")
