@@ -11,8 +11,8 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $compiler = Get-Item -LiteralPath $InnoCompiler
 $version = (Get-Content -LiteralPath (Join-Path $repo 'VERSION') -Raw).Trim()
-if ($version -notmatch '^\d+\.\d+\.\d+$') {
-    throw 'VERSION must contain a major.minor.patch version.'
+if ($version -notmatch '^[0-9]+\.[0-9]+$') {
+    throw 'VERSION must contain a major.minor version.'
 }
 $output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
 if (Test-Path -LiteralPath $output) {

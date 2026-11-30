@@ -5,6 +5,7 @@
 - Rewritten in C# with WPF
 - Added Settings and Help (F1)
 - Added toolbar customization
+- Added custom image and color emoji stamps
 - Added a Windows installer
 
 ## 1.5

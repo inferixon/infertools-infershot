@@ -40,7 +40,7 @@ button acts on the current selection. **Copy sheet** also saves a numbered `Scre
 screenshot folder. Deleted images move to
 `%LOCALAPPDATA%\Infershot\Trash` for recovery.
 
-![Screenshot Manager with filenames at the top left of each thumbnail and Copy and Delete at the top right of the selected thumbnail on hover](assets/infershot-manager.png)
+![Screenshot Manager with thumbnail filenames and quick Copy and Delete actions](assets/infershot-manager.png)
 
 ## Settings
 
@@ -48,7 +48,8 @@ Open **Settings** from the tray. Set the screenshot folder, format, JPEG quality
 hotkeys, colors, and annotation font. In **Toolbar icons**, reorder or hide
 tools and add a custom stamp from a symbol, image, or pasted Unicode emoji.
 Pasted Unicode 17.0 emoji use the bundled Noto Color Emoji artwork offline.
-To use SVG artwork as a stamp, export it to PNG first.
+Export SVG artwork to PNG before importing it as a stamp. WebP requires a
+Windows WebP decoder.
 Click the stamp dialog's checkmark to add an emoji, then use **Apply** to save
 Settings.
 
@@ -76,8 +77,9 @@ a per-user installer with [Inno Setup 6.7.4](https://jrsoftware.org/isdl.php).
 .\scripts\build-release.ps1 -OutputDirectory .\out\installer -InnoCompiler 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
 ```
 
-Use a new output directory. The script builds an unsigned installer and prints
-its SHA-256.
+Release versions use `major.minor` as recorded in [VERSION](VERSION). Use a
+new output directory. The script builds an unsigned installer and prints its
+SHA-256.
 
 ### Reinstall and uninstall
 
