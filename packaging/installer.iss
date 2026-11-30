@@ -8,6 +8,7 @@
 #define AppUrl "https://github.com/inferixon/infertools-infershot"
 #define StartupKey "Software\Microsoft\Windows\CurrentVersion\Run"
 #define StartupName "InferShot 2"
+#define InteractiveUninstall "/SILENT /INFERCONFIRM"
 
 [Setup]
 AppId={{{#AppGuid}}
@@ -47,7 +48,7 @@ Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 Name: "{group}\InferShot"; Filename: "{app}\Infershot.exe"; Tasks: startmenu
 Name: "{group}\InferShot Settings"; Filename: "{app}\Infershot.exe"; Parameters: "--settings"; Tasks: startmenu
-Name: "{group}\Uninstall InferShot"; Filename: "{uninstallexe}"; Tasks: startmenu
+Name: "{group}\Uninstall InferShot"; Filename: "{uninstallexe}"; Parameters: "{#InteractiveUninstall}"; Tasks: startmenu
 Name: "{userdesktop}\InferShot"; Filename: "{app}\Infershot.exe"; Tasks: desktopicon
 
 [InstallDelete]

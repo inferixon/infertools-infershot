@@ -311,6 +311,10 @@ var
 begin
   if Step = ssDone then
   begin
+    if RegValueExists(HKCU, UninstallKey, 'UninstallString') then
+      if not RegWriteStringValue(HKCU, UninstallKey, 'UninstallString',
+        '"' + ExpandConstant('{uninstallexe}') + '" {#InteractiveUninstall}') then
+        Log('Could not register the InferShot uninstall confirmation command.');
     if not WizardIsTaskSelected('startup') or HasStartupRunValue then RemoveLegacyStartupLink('');
     Exit;
   end;
@@ -328,12 +332,85 @@ begin
       LineBreak + Backup, mbError, MB_OK);
 end;
 
+function ShowUninstallConfirmation: Boolean;
+var
+  Form: TSetupForm;
+  Info: TNewStaticText;
+  KeepData: TNewCheckBox;
+  RemoveButton, CancelButton: TNewButton;
+begin
+  Form := CreateCustomForm(376, 152, True, True);
+  try
+    Form.Caption := 'Uninstall {#AppName}';
+    Form.BorderStyle := bsDialog;
+    Form.Position := poScreenCenter;
+
+    Info := TNewStaticText.Create(Form);
+    Info.Parent := Form;
+    Info.AutoSize := False;
+    Info.WordWrap := True;
+    Info.Caption := 'Remove InferShot from this computer?';
+    Info.SetBounds(ScaleX(16), ScaleY(16), Form.ClientWidth - ScaleX(32), ScaleY(24));
+
+    KeepData := TNewCheckBox.Create(Form);
+    KeepData.Parent := Form;
+    KeepData.Caption := 'Keep my settings and custom stamps';
+    KeepData.Checked := True;
+    KeepData.Enabled := HasManagedData or HasConfigLock(ProfileDir);
+    KeepData.SetBounds(ScaleX(16), ScaleY(47), Form.ClientWidth - ScaleX(32), ScaleY(22));
+
+    Info := TNewStaticText.Create(Form);
+    Info.Parent := Form;
+    Info.AutoSize := False;
+    Info.WordWrap := True;
+    Info.Caption := 'Screenshots, sheets, and recovery files stay on this computer.';
+    Info.SetBounds(ScaleX(16), ScaleY(77), Form.ClientWidth - ScaleX(32), ScaleY(33));
+
+    RemoveButton := TNewButton.Create(Form);
+    RemoveButton.Parent := Form;
+    RemoveButton.Caption := 'Uninstall';
+    RemoveButton.ModalResult := mrOK;
+    RemoveButton.SetBounds(Form.ClientWidth - ScaleX(194), Form.ClientHeight - ScaleY(42), ScaleX(84), ScaleY(26));
+
+    CancelButton := TNewButton.Create(Form);
+    CancelButton.Parent := Form;
+    CancelButton.Caption := 'Cancel';
+    CancelButton.Cancel := True;
+    CancelButton.Default := True;
+    CancelButton.ModalResult := mrCancel;
+    CancelButton.SetBounds(Form.ClientWidth - ScaleX(100), Form.ClientHeight - ScaleY(42), ScaleX(84), ScaleY(26));
+    Form.ActiveControl := CancelButton;
+
+    Result := Form.ShowModal = mrOK;
+    RemoveData := Result and KeepData.Enabled and not KeepData.Checked;
+  finally
+    Form.Free;
+  end;
+end;
+
+function ConfirmInteractiveUninstall: Boolean;
+var
+  I: Integer;
+begin
+  Result := True;
+  { The registered commands use /SILENT for the built-in prompt and opt in to our form. }
+  if not UninstallSilent then Exit;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/INFERCONFIRM') = 0 then
+    begin
+      Result := ShowUninstallConfirmation;
+      Exit;
+    end;
+end;
+
 function InitializeUninstall: Boolean;
 var
   Executable: String;
   Status: Integer;
 begin
   Result := False;
+  RemoveData := False;
+  if not ConfirmInteractiveUninstall then Exit;
   Executable := ExpandConstant('{app}\Infershot.exe');
   { An idle installation can be removed even if its executable or runtime is damaged. }
   if CheckForMutexes(InstanceMutex) then
@@ -349,12 +426,6 @@ begin
     end;
   end;
 
-  RemoveData := False;
-  if not UninstallSilent and (HasManagedData or HasConfigLock(ProfileDir)) then
-    RemoveData := SuppressibleMsgBox(
-      'Delete your InferShot settings and custom stamps? Choose No to keep them.' + LineBreak + LineBreak +
-      'Screenshots, sheets, and files in recovery will stay where they are.',
-      mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES;
   Result := True;
 end;
 
