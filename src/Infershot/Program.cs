@@ -391,6 +391,7 @@ internal sealed class Program : Application
 
     private async void OpenGallery()
     {
+        CaptureWorker? suspended = null;
         try
         {
             if (gallery is { } existing)
@@ -400,6 +401,8 @@ internal sealed class Program : Application
                 return;
             }
             var area = Native.WorkAreaAtCursor();
+            suspended = overlay?.IsRunning == true ? overlay : null;
+            if (suspended is not null && !await suspended.HideAsync()) suspended = null;
             var (settings, scan) = await Task.Run(() =>
             {
                 var config = CaptureSettings.Load(configPath);
@@ -412,16 +415,15 @@ internal sealed class Program : Application
                 return;
             }
             var window = new GalleryWindow(settings, configPath, area, scan, gallerySelection, Trace);
-            var suspended = overlay?.IsRunning == true ? overlay : null;
-            if (suspended is not null && !await suspended.HideAsync()) suspended = null;
+            var capture = suspended;
             gallery = window;
             window.Closed += (_, _) =>
             {
                 gallery = null;
-                if (suspended is not null)
+                if (capture is not null)
                     Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
                     {
-                        if (overlay == suspended && gallery is null) suspended.Resume();
+                        if (overlay == capture && gallery is null) capture.Resume();
                     });
             };
             setup?.Hide();
@@ -429,7 +431,6 @@ internal sealed class Program : Application
             catch
             {
                 gallery = null;
-                suspended?.Resume();
                 throw;
             }
         }
@@ -438,7 +439,11 @@ internal sealed class Program : Application
             Trace(error.ToString());
             MessageBox.Show(error.Message, WindowBrand.ManagerTitle, MessageBoxButton.OK, MessageBoxImage.Error);
         }
-        finally { opening = false; }
+        finally
+        {
+            if (suspended is not null && overlay == suspended && gallery is null) suspended.Resume();
+            opening = false;
+        }
     }
 
     private void OpenSettings()

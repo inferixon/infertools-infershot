@@ -156,23 +156,6 @@ internal sealed record StampImage(BitmapSource Bitmap, string? RelativePath = nu
         return relativePath;
     }
 
-    internal static void DeleteStoredFile(string configFolder, string relativePath)
-    {
-        if (!IsStoredPath(relativePath)) return;
-        var target = Path.Combine(configFolder, relativePath);
-        try
-        {
-            var folder = new DirectoryInfo(Path.GetDirectoryName(target)!);
-            if (folder.Exists && (folder.Attributes & FileAttributes.ReparsePoint) == 0)
-                File.Delete(target);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            // The configuration has already been committed.
-            System.Diagnostics.Trace.TraceWarning("Could not remove an unused stamp: {0}", error.Message);
-        }
-    }
-
     internal static BitmapSource ReadPng(Stream stream, int limit)
     {
         Span<byte> header = stackalloc byte[24];

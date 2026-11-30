@@ -312,6 +312,20 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
     focus_capture()
     drag(at(60, 80), at(290, 260))
     wait_for(lambda: pixel_at(*at(60, 80)) == 0xffd400, f"{name} capture selection")
+
+    config.write_text("{", encoding="utf-8")
+    try:
+        chord(0x10, 0x2C)
+        error = wait_for(lambda: find_window(pid, lambda text: text == "InferShot • Screenshot Manager"),
+                         f"{name} visible gallery error")
+        assert not capture_visible(), "Capture covered the gallery error"
+        assert U.PostMessageW(error, 0x0010, 0, 0)  # WM_CLOSE
+        wait_for(capture_visible, f"{name} capture resumes after gallery error")
+        focus_capture()
+        wait_for(lambda: pixel_at(*at(60, 80)) == 0xffd400, f"{name} capture selection survives the error")
+    finally:
+        write()
+
     window = open_manager()
     stats("0 selected / 34 captures")
     assert not capture_visible(), name

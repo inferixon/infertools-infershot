@@ -46,7 +46,7 @@
                     <TextBlock x:Name="ManagerKey"/>
                     <TextBlock>Switch between screenshots and sheets. Click a thumbnail to select it, or click again to deselect it. Use Select all to select or clear the current view. Hover over a thumbnail for its own Copy and Delete actions.</TextBlock>
                     <TextBlock>Select images, then use <Bold>Copy sheet</Bold> to combine them, save a numbered ScreenSheet file, and copy it to the clipboard. Use <Bold>Save ZIP archive</Bold> to export the selected files together.</TextBlock>
-                    <TextBlock>The bottom trash button moves a partial selection to recovery. With everything or nothing selected, it clears generated files of the current type. Recovery files are in %LOCALAPPDATA%\Infershot\Trash.</TextBlock>
+                    <TextBlock>The bottom trash button moves selected images to recovery, including any selected images from outside InferShot. It is disabled when the selection is empty. Recovery files are in %LOCALAPPDATA%\Infershot\Trash.</TextBlock>
 
                     <TextBlock Style="{StaticResource SectionTitle}" AutomationProperties.HeadingLevel="Level1">Settings</TextBlock>
                     <TextBlock>Right-click the tray icon and choose <Bold>Settings</Bold>. In <Bold>Capture</Bold>, choose the output folder, PNG or JPEG, adjust JPEG quality, and choose whether to start InferShot with Windows.</TextBlock>

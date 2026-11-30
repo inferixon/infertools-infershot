@@ -34,7 +34,7 @@ internal partial class SettingsWindow : Window
     private readonly StackPanel hotkeysPage;
     private readonly List<Color> palette;
     private readonly StackPanel toolbarPage;
-    private readonly StackPanel swatches = new() { Orientation = Orientation.Horizontal };
+    private readonly Canvas swatches = new();
     private readonly GalleryButton addColor;
     private readonly GalleryButton applyButton;
     private readonly GalleryButton closeButton;
@@ -139,7 +139,7 @@ internal partial class SettingsWindow : Window
         BuildToolbarEditor(toolbarPage, settings.Toolbar);
         palette = settings.Markup.Colors.Select(brush => brush.Color).ToList();
         addColor = new GalleryButton("add-color", "Add color", AddColor, 32);
-        toolbarPage.Children.Add(new Border { Margin = new Thickness(0, 14, 0, 0), Child = ScrollableRow(swatches) });
+        toolbarPage.Children.Add(new Border { Margin = new Thickness(0, 14, 0, 0), Child = swatches });
         RefreshSwatches();
         Pages.SelectedIndex = 0;
         savedDraft = ReadDraft();
@@ -168,24 +168,6 @@ internal partial class SettingsWindow : Window
         Closing += (_, e) => e.Cancel = Busy;
     }
 
-    private static ScrollViewer ScrollableRow(StackPanel row)
-    {
-        var scroll = new ScrollViewer
-        {
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            PanningMode = PanningMode.HorizontalOnly,
-            Content = row
-        };
-        scroll.PreviewMouseWheel += (_, e) =>
-        {
-            if (scroll.ScrollableWidth <= 0) return;
-            scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset - e.Delta);
-            e.Handled = true;
-        };
-        return scroll;
-    }
-
     private void FitSelectedPage()
     {
         if (!IsLoaded) return;
@@ -203,8 +185,11 @@ internal partial class SettingsWindow : Window
         {
             if (page == toolbarPage)
             {
-                // Include the borders and the horizontal margins of the window and tab page.
-                width = Math.Max(width, Math.Max(IconRowWidth(toolIcons), IconRowWidth(swatches)) + 38);
+                const double chrome = 38;
+                var available = area.Width / scale - chrome;
+                ArrangeEditorRows(toolIcons, available, 42, 42);
+                ArrangeEditorRows(swatches, available, 30, 36, 2);
+                width = Math.Max(width, Math.Max(toolIcons.Width, swatches.Width) + chrome);
             }
             else if (page == hotkeysPage)
                 width = Math.Max(width, 440);
@@ -222,8 +207,28 @@ internal partial class SettingsWindow : Window
         }
     }
 
-    private static double IconRowWidth(StackPanel row) =>
-        row.Children.Cast<FrameworkElement>().Sum(button => button.Width + button.Margin.Left + button.Margin.Right);
+    private static void ArrangeEditorRows(Canvas panel, double available, double pitch, double rowHeight,
+        double lastButtonExtra = 0)
+    {
+        var rows = ToolbarRows.Fit(panel.Children.Count, ToolbarRows.FitColumns(available - lastButtonExtra, pitch));
+        var index = 0;
+        var width = 0.0;
+        for (var row = 0; row < rows.RowCount; row++)
+        {
+            var count = rows.InRow(row);
+            for (var column = 0; column < count; column++, index++)
+            {
+                var button = (FrameworkElement)panel.Children[index];
+                var x = column * pitch;
+                Canvas.SetLeft(button, x);
+                Canvas.SetTop(button, row * rowHeight);
+                width = Math.Max(width, x + button.Width + button.Margin.Left + button.Margin.Right);
+            }
+        }
+        panel.Width = width;
+        panel.Height = rows.RowCount * rowHeight;
+        panel.HorizontalAlignment = HorizontalAlignment.Left;
+    }
 
     private StackPanel Page(string title)
     {

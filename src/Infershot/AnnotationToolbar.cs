@@ -11,6 +11,7 @@ internal sealed class AnnotationToolbar : Canvas
 {
     internal const int ButtonSize = 34;
     private const int Gap = 8;
+    private const int ActionGap = 24;
     private static readonly Brush IconInk = Brush("#96bfdf");
     private static readonly Brush BorderInk = Brush("#70465b70");
     private static readonly Brush ButtonFill = Brush("#25111827");
@@ -31,7 +32,11 @@ internal sealed class AnnotationToolbar : Canvas
 
     private readonly List<Entry> entries = [];
     private readonly int actionIndex;
-    private double layoutWidth;
+    private readonly Border more;
+    private Rect placedSelection;
+    private Rect placedMonitor;
+    private Size layoutSize;
+    private int page;
 
     public AnnotationToolbar(MarkupOptions options, ToolbarOptions layout, Func<ToolbarTool?> selectedTool,
         Func<int> selectedColor, Func<int> selectedWidth, Action<ToolbarTool> selectTool, Action<int> selectColor,
@@ -58,6 +63,18 @@ internal sealed class AnnotationToolbar : Canvas
         }
         actionIndex = entries.Count;
         foreach (var tool in tools.Skip(firstAction)) AddTool(tool);
+        more = Slot(CreateButton("Next toolbar page", Icon(drawing =>
+        {
+            foreach (var x in new[] { 9, 17, 25 })
+                drawing.DrawEllipse(IconInk, null, new Point(x, 17), 2, 2);
+        }), () =>
+        {
+            page++;
+            layoutSize = default;
+            Place(placedSelection, placedMonitor);
+        }));
+        more.Visibility = Visibility.Collapsed;
+        Children.Add(more);
 
         void AddTool(ToolbarTool tool)
         {
@@ -79,34 +96,50 @@ internal sealed class AnnotationToolbar : Canvas
         Refresh();
     }
 
-    private void LayoutButtons(double maxWidth)
+    private void LayoutButtons(Size available)
     {
-        if (layoutWidth == maxWidth) return;
-        layoutWidth = maxWidth;
-        var x = 0;
-        var y = 0;
-        var widest = 0;
+        if (layoutSize == available) return;
+        layoutSize = available;
+        var extraActionGap = actionIndex > 0 && actionIndex < entries.Count ? ActionGap - Gap : 0;
+        var columns = ToolbarRows.FitColumns(available.Width - Gap - extraActionGap, ButtonSize + Gap);
+        var rowLimit = Math.Clamp((int)((available.Height + Gap) / (ButtonSize + Gap)), 1, 3);
+        var capacity = Math.Max(2, columns * rowLimit);
+        var paged = entries.Count > capacity;
+        var pageSize = capacity - 1;
+        page = paged ? page % ((entries.Count - 1) / pageSize + 1) : 0;
+        var first = page * pageSize;
+        var count = paged ? Math.Min(pageSize, entries.Count - first) : entries.Count;
         for (var i = 0; i < entries.Count; i++)
+            entries[i].Slot.Visibility = i >= first && i < first + count ? Visibility.Visible : Visibility.Collapsed;
+        more.Visibility = paged ? Visibility.Visible : Visibility.Collapsed;
+
+        var rows = ToolbarRows.Fit(count + (paged ? 1 : 0), columns);
+        var index = first;
+        var widest = 0;
+        for (var row = 0; row < rows.RowCount; row++)
         {
-            var gap = x == 0 ? 0 : i == actionIndex ? 24 : Gap;
-            if (x + gap + ButtonSize > Math.Max(ButtonSize, maxWidth - Gap * 2))
+            var x = 0;
+            var rowCount = rows.InRow(row);
+            for (var column = 0; column < rowCount; column++, index++)
             {
-                x = gap = 0;
-                y += ButtonSize + Gap;
+                var isMore = index == first + count;
+                var slot = isMore ? more : entries[index].Slot;
+                if (column > 0) x += !isMore && index == actionIndex ? ActionGap : Gap;
+                SetLeft(slot, x);
+                SetTop(slot, row * (ButtonSize + Gap));
+                x += ButtonSize;
             }
-            x += gap;
-            SetLeft(entries[i].Slot, x);
-            SetTop(entries[i].Slot, y);
-            x += ButtonSize;
             widest = Math.Max(widest, x);
         }
         Width = widest;
-        Height = y + ButtonSize;
+        Height = Math.Max(1, rows.RowCount * (ButtonSize + Gap) - Gap);
     }
 
     public void Place(Rect selection, Rect monitor)
     {
-        LayoutButtons(monitor.Width);
+        placedSelection = selection;
+        placedMonitor = monitor;
+        LayoutButtons(monitor.Size);
         var scale = Math.Min(1, Math.Min(monitor.Width / Math.Max(1, Width), monitor.Height / Height));
         if (scale == 1) RenderTransform = Transform.Identity;
         else if (RenderTransform is not ScaleTransform current || current.ScaleX != scale)
@@ -138,10 +171,13 @@ internal sealed class AnnotationToolbar : Canvas
         Func<bool>? enabled = null)
     {
         var button = CreateButton(name, source, activate);
-        var slot = new Border { Width = ButtonSize, Height = ButtonSize, Background = Brushes.Transparent, Child = button };
+        var slot = Slot(button);
         entries.Add(new Entry(slot, button, (Image)button.Content, selected, enabled));
         Children.Add(slot);
     }
+
+    private static Border Slot(Button button) =>
+        new() { Width = ButtonSize, Height = ButtonSize, Background = Brushes.Transparent, Child = button };
 
     internal static void SetButtonAppearance(Button button, bool selected)
     {

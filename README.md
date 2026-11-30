@@ -48,6 +48,7 @@ screenshot folder. Deleted images move to
 Open **Settings** from the tray. Set the screenshot folder, format, JPEG quality,
 hotkeys, colors, and annotation font. In **Toolbar icons**, reorder or hide
 tools and add a custom stamp from a symbol, image, or pasted Unicode emoji.
+Removing a stamp from the toolbar keeps its image file available to other configs.
 Pasted Unicode 17.0 emoji use the bundled Noto Color Emoji artwork offline.
 Export SVG artwork to PNG before importing it as a stamp. WebP requires a
 Windows WebP decoder.

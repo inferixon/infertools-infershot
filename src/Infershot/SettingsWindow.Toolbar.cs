@@ -16,7 +16,7 @@ internal partial class SettingsWindow
     private readonly List<ToolbarTool> toolOrder = [];
     private readonly HashSet<string> enabledTools = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> managedTools = new(StringComparer.OrdinalIgnoreCase);
-    private readonly StackPanel toolIcons = new() { Orientation = Orientation.Horizontal };
+    private readonly Canvas toolIcons = new();
     private Button addTool = null!;
 
     private void BuildToolbarEditor(Panel page, ToolbarOptions toolbar)
@@ -27,7 +27,7 @@ internal partial class SettingsWindow
         addTool = AnnotationToolbar.CreateButton("Add custom stamp", AnnotationToolbar.AddToolIcon(), AddStamp);
         addTool.Margin = new Thickness(0, 0, 0, 8);
         AutomationProperties.SetAutomationId(addTool, "AddCustomStamp");
-        page.Children.Add(ScrollableRow(toolIcons));
+        page.Children.Add(toolIcons);
         RenderToolbarEditor();
     }
 

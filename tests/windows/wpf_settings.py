@@ -236,7 +236,7 @@ def stamp_migration(executable, work):
     print("PASS embedded PNG migration, retry, preserved IDs and settings, repeat startup", flush=True)
 
 
-def stamp_cleanup(executable, work, fixture):
+def shared_stamp_retention(executable, work, fixture):
     profile = work / "shared stamp profile"
     config = profile / "Infershot" / "config.json"
     folder = config.parent / "stamps"
@@ -255,6 +255,9 @@ def stamp_cleanup(executable, work, fixture):
         "tools": [first_id], "order": [first_id, second_id],
         "custom_stamps": {first_id: {"name": "Stamp first", "path": relative},
                           second_id: {"name": "Stamp second", "path": relative}}}}), encoding="utf-8")
+    other_config = config.with_name("another-profile.preset")
+    other_contents = config.read_bytes()
+    other_config.write_bytes(other_contents)
 
     with running(executable, profile, work / "stamp-cleanup.log", setup=True) as process:
         settings_action(fixture, process, "RemoveFirstStamp", stamp=shared)
@@ -262,9 +265,11 @@ def stamp_cleanup(executable, work, fixture):
         assert set(stamps) == {second_id} and shared.read_bytes() == png
         settings_action(fixture, process, "RemoveLastStamp", stamp=shared)
         stamps = json.loads(config.read_text(encoding="utf-8"))["toolbar"]["custom_stamps"]
-        assert not stamps and not shared.exists(), "Last successful Apply left the shared PNG behind"
+        assert not stamps
+        assert shared.is_file() and shared.read_bytes() == png, "Apply deleted the other profile's shared PNG"
+        assert other_config.read_bytes() == other_contents
         assert unrelated.read_bytes() == png
-    print("PASS removal on successful Apply, disabled shared stamp, failed Apply and unrelated file", flush=True)
+    print("PASS removed stamp references, preserved artwork shared across profiles and unrelated files", flush=True)
 
 
 def stamp_formats(executable, work, fixture):
@@ -354,7 +359,7 @@ def main():
     fixture.update()
     try:
         stamp_migration(args.exe.resolve(), args.work_dir.resolve())
-        stamp_cleanup(args.exe.resolve(), args.work_dir.resolve(), fixture)
+        shared_stamp_retention(args.exe.resolve(), args.work_dir.resolve(), fixture)
         stamp_formats(args.exe.resolve(), args.work_dir.resolve(), fixture)
         clipboard_stamp(args.exe.resolve(), args.work_dir.resolve(), fixture)
         exercise(args.exe.resolve(), args.work_dir.resolve(), fixture)

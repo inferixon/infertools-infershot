@@ -140,7 +140,7 @@ internal static class GalleryStorage
                 if (shotCount == limit && sheetCount == limit) break;
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or
-                NotSupportedException or ArgumentException or InvalidOperationException)
+                NotSupportedException or ArgumentException or InvalidOperationException or FileFormatException)
             {
                 // A file can be corrupt, partially written, unsupported or gone.
             }

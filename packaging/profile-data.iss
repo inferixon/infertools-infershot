@@ -332,7 +332,7 @@ begin
       LineBreak + Backup, mbError, MB_OK);
 end;
 
-function ShowUninstallConfirmation: Boolean;
+function ShowUninstallConfirmation(const ConfirmRemoval: Boolean): Boolean;
 var
   Form: TSetupForm;
   Info: TNewStaticText;
@@ -341,7 +341,8 @@ var
 begin
   Form := CreateCustomForm(376, 152, True, True);
   try
-    Form.Caption := 'Uninstall {#AppName}';
+    if ConfirmRemoval then Form.Caption := 'Uninstall {#AppName}'
+    else Form.Caption := '{#AppName} profile';
     Form.BorderStyle := bsDialog;
     Form.Position := poScreenCenter;
 
@@ -349,7 +350,8 @@ begin
     Info.Parent := Form;
     Info.AutoSize := False;
     Info.WordWrap := True;
-    Info.Caption := 'Remove InferShot from this computer?';
+    if ConfirmRemoval then Info.Caption := 'Remove InferShot from this computer?'
+    else Info.Caption := 'Choose what to keep after uninstalling.';
     Info.SetBounds(ScaleX(16), ScaleY(16), Form.ClientWidth - ScaleX(32), ScaleY(24));
 
     KeepData := TNewCheckBox.Create(Form);
@@ -368,7 +370,8 @@ begin
 
     RemoveButton := TNewButton.Create(Form);
     RemoveButton.Parent := Form;
-    RemoveButton.Caption := 'Uninstall';
+    if ConfirmRemoval then RemoveButton.Caption := 'Uninstall'
+    else RemoveButton.Caption := 'Continue';
     RemoveButton.ModalResult := mrOK;
     RemoveButton.SetBounds(Form.ClientWidth - ScaleX(194), Form.ClientHeight - ScaleY(42), ScaleX(84), ScaleY(26));
 
@@ -398,19 +401,17 @@ begin
   for I := 1 to ParamCount do
     if CompareText(ParamStr(I), '/INFERCONFIRM') = 0 then
     begin
-      Result := ShowUninstallConfirmation;
+      Result := ShowUninstallConfirmation(True);
       Exit;
     end;
 end;
 
-function InitializeUninstall: Boolean;
+function StopInstalledApp: Boolean;
 var
   Executable: String;
   Status: Integer;
 begin
   Result := False;
-  RemoveData := False;
-  if not ConfirmInteractiveUninstall then Exit;
   Executable := ExpandConstant('{app}\Infershot.exe');
   { An idle installation can be removed even if its executable or runtime is damaged. }
   if CheckForMutexes(InstanceMutex) then
@@ -429,6 +430,13 @@ begin
   Result := True;
 end;
 
+function InitializeUninstall: Boolean;
+begin
+  RemoveData := False;
+  Result := ConfirmInteractiveUninstall;
+  if Result and UninstallSilent then Result := StopInstalledApp;
+end;
+
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 var
   Root: String;
@@ -436,6 +444,13 @@ var
   I: Integer;
   Failed: Boolean;
 begin
+  { A direct launch shows Inno's native removal confirmation before this step. }
+  if (Step = usAppMutexCheck) and not UninstallSilent then
+  begin
+    if HasManagedData or HasConfigLock(ProfileDir) then
+      if not ShowUninstallConfirmation(False) then Abort;
+    if not StopInstalledApp then Abort;
+  end;
   if Step = usUninstall then RemoveLegacyStartupLink(ExpandConstant('{app}\Infershot.exe'));
   if (Step <> usPostUninstall) or not RemoveData then Exit;
   if CheckForMutexes(InstanceMutex) then
