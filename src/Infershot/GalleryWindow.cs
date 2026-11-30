@@ -43,7 +43,6 @@ internal sealed class GalleryWindow : Window
     private int page;
     private bool manualPosition;
     private bool ready;
-    private string? status;
 
     public static int TileSize(Int32Rect area, int headerPixels = WindowBrand.HeaderHeight) =>
         Math.Max(1, Math.Min(336, Math.Min(area.Width - 56, area.Height - BodyChromeHeight - headerPixels)));
@@ -337,7 +336,7 @@ internal sealed class GalleryWindow : Window
                 var path = await Task.Run(() => GalleryStorage.Rename(item.File, basename));
                 if (selected.Remove(item.File.Path)) selected.Add(path);
                 await ReloadItems();
-            }, "Rename capture", showError: true);
+            }, "Rename capture");
         };
         return row;
     }
@@ -373,14 +372,13 @@ internal sealed class GalleryWindow : Window
             page = 0;
             SetCopied(false);
             RefreshItems();
-        }, "Save gallery view", showError: true);
+        }, "Save gallery view");
     }
 
     private GalleryItem[] Picked() => [.. visible.Where(item => selected.Contains(item.File.Path))];
 
-    private void UpdateStatus(string? message = null)
+    private void UpdateStatus()
     {
-        status = message;
         var count = visible.Count(item => selected.Contains(item.File.Path));
         var all = visible.Length > 0 && count == visible.Length;
         selectAll.SetIcon(all ? "all" : "none", all ? "Clear selection" : "Select all");
@@ -391,7 +389,7 @@ internal sealed class GalleryWindow : Window
         copySheet.IsEnabled = archive.IsEnabled = !Busy && count > 0;
         trash.IsEnabled = !Busy && count > 0;
         trash.SetIcon("trash", "Delete selected images");
-        Title = $"{WindowBrand.ManagerTitle} – " + (message ?? $"{count} selected / {visible.Length} captures");
+        Title = $"{WindowBrand.ManagerTitle} – {count} selected / {visible.Length} captures";
     }
 
     private void SetCopied(bool copied)
@@ -404,11 +402,7 @@ internal sealed class GalleryWindow : Window
     private async void CopyImage(GalleryItem item)
     {
         if (Busy) return;
-        await RunAction(async () =>
-        {
-            await CaptureOutput.CopyAsync(await Task.Run(item.FullImage));
-            UpdateStatus("Copied image");
-        }, "Copy image");
+        await RunAction(async () => await CaptureOutput.CopyAsync(await Task.Run(item.FullImage)), "Copy image");
     }
 
     private async void CopySheet()
@@ -416,7 +410,7 @@ internal sealed class GalleryWindow : Window
         if (Busy) return;
         SetCopied(false);
         var items = Picked();
-        if (items.Length == 0) { UpdateStatus("Choose at least one screenshot"); return; }
+        if (items.Length == 0) return;
         await RunAction(async () =>
         {
             var (image, path) = await Task.Run(() =>
@@ -428,14 +422,8 @@ internal sealed class GalleryWindow : Window
             trace($"gallery saved sheet {path}");
             if (filters.ShowSheets) page = 0;
             await ReloadItems();
-            try { await CaptureOutput.CopyAsync(image); }
-            catch (System.Runtime.InteropServices.ExternalException error)
-            {
-                UpdateStatus($"Saved {Path.GetFileName(path)}. Clipboard failed: {error.Message}");
-                return;
-            }
+            await CaptureOutput.CopySavedAsync(image, path);
             SetCopied(true);
-            UpdateStatus($"Saved {Path.GetFileName(path)}. Copied sheet – {image.PixelWidth} × {image.PixelHeight}");
         }, "Copy sheet");
     }
 
@@ -443,18 +431,17 @@ internal sealed class GalleryWindow : Window
     {
         if (Busy) return;
         var items = Picked();
-        if (items.Length == 0) { UpdateStatus("Choose at least one screenshot"); return; }
-        var dialog = new SaveFileDialog
-        {
-            Title = "Save screenshot archive", InitialDirectory = settings.Folder,
-            FileName = "infershot-captures.zip", DefaultExt = ".zip", Filter = "ZIP archive|*.zip"
-        };
-        if (dialog.ShowDialog(this) != true) return;
+        if (items.Length == 0) return;
         await RunAction(async () =>
         {
+            var dialog = new SaveFileDialog
+            {
+                Title = "Save screenshot archive", InitialDirectory = settings.Folder,
+                FileName = "infershot-captures.zip", DefaultExt = ".zip", Filter = "ZIP archive|*.zip"
+            };
+            if (dialog.ShowDialog(this) != true) return;
             await Task.Run(() => GalleryStorage.WriteArchive(dialog.FileName, items));
             trace($"gallery saved archive {dialog.FileName}");
-            UpdateStatus($"Saved archive – {items.Length} screenshots");
         }, "Save archive");
     }
 
@@ -476,7 +463,7 @@ internal sealed class GalleryWindow : Window
                 SetCopied(false);
                 await ReloadItems();
             }
-        }, $"Delete images. Recovery folder: {GalleryStorage.RecoveryFolder}", showError: true);
+        }, $"Delete images. Recovery folder: {GalleryStorage.RecoveryFolder}");
         if (scan.Items.Count == 0 && IsVisible) Close();
     }
 
@@ -487,7 +474,7 @@ internal sealed class GalleryWindow : Window
         RefreshItems();
     }
 
-    private async Task RunAction(Func<Task> run, string action, bool showError = false)
+    private async Task RunAction(Func<Task> run, string action)
     {
         Busy = true;
         UpdateStatus();
@@ -495,15 +482,12 @@ internal sealed class GalleryWindow : Window
         catch (Exception error)
         {
             trace($"gallery {action} failed: {error.Message}");
-            UpdateStatus($"{action}: {error.Message}");
-            if (showError || error is GalleryImageChangedException)
-                MessageBox.Show(this, error.Message, action, MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, error.Message, action, MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
             Busy = false;
-            // Keep any completion message while refreshing the enabled state.
-            UpdateStatus(status);
+            UpdateStatus();
         }
     }
 }

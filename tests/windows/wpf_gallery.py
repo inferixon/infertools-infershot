@@ -209,7 +209,6 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
     second.write_bytes(jpeg_bytes)
     os.utime(second, (400, 400))
     save_archive()
-    stats("Saved archive – 2 screenshots")
 
     def archive_bytes():
         try:
@@ -223,6 +222,7 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
         for filename, expected in zip(names, [(160, 90), (136, 120)]):
             with Image.open(BytesIO(zipped.read(filename))) as image:
                 assert image.size == expected and image.format == "PNG", (name, filename)
+    stats("2 selected / 3 captures")
 
     drag(tile(1))
     stats("1 selected / 3 captures")
@@ -249,9 +249,9 @@ def exercise(name, at, open_capture, capture_visible, focus_capture, folder, con
     stats("1 selected / 3 captures")
     action(3)
     new_sheet_in_sheets_view = screens / "ScreenSheet-005.png"
-    wait_for(lambda: title(window).startswith(prefix + "Saved ScreenSheet-005.png. Copied sheet"),
-             "new sheet saved from the sheets view")
-    assert new_sheet_in_sheets_view.exists()
+    wait_for(new_sheet_in_sheets_view.exists, "new sheet saved from the sheets view")
+    with Image.open(new_sheet_in_sheets_view) as image:
+        clipboard(image.size)
     drag(tile_header(320))
     wait_for(lambda: not new_sheet_in_sheets_view.exists(), "new sheet immediately appears at the front")
     stats("1 selected / 3 captures")

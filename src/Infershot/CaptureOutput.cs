@@ -101,4 +101,14 @@ internal static class CaptureOutput
             catch (ExternalException) when (attempt < 9) { await Task.Delay(20); }
         }
     }
+
+    public static async Task CopySavedAsync(BitmapSource image, string path)
+    {
+        try { await CopyAsync(image); }
+        catch (Exception error)
+        {
+            throw new InvalidOperationException(
+                $"Saved to {path}.{Environment.NewLine}{Environment.NewLine}Could not copy to the clipboard. {error.Message}", error);
+        }
+    }
 }

@@ -325,6 +325,7 @@ internal sealed class Program : Application
 
     private async void SaveMonitor()
     {
+        string? savedPath = null;
         try
         {
             var bounds = Native.MonitorAtCursor();
@@ -339,10 +340,16 @@ internal sealed class Program : Application
                 var image = DesktopCapture.Grab(bounds).Image;
                 return (image, CaptureOutput.Save(image, settings), settings.Copy);
             });
+            savedPath = path;
             Trace($"monitor saved {bounds} {path}");
-            if (copy) await CaptureOutput.CopyAsync(image);
+            if (copy) await CaptureOutput.CopySavedAsync(image, path);
         }
-        catch (Exception error) { Trace($"monitor capture failed: {error}"); }
+        catch (Exception error)
+        {
+            Trace($"monitor capture failed: {error}");
+            var title = savedPath is null ? "Save screenshot" : "Copy screenshot";
+            MessageBox.Show(error.Message, title, MessageBoxButton.OK, MessageBoxImage.Error);
+        }
         finally { opening = false; }
     }
 
