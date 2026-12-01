@@ -96,6 +96,10 @@ start fresh. Starting fresh moves them to an `InferShot-backup-…` folder in
 delete them. Screenshots, sheets, and files in recovery remain in place.
 Silent setup and uninstall retain your data.
 
+The standalone app checks GitHub for stable releases in the background. When a
+newer Windows installer is available, a window can open its release page in
+your browser. The check sends no screenshots, settings, or usage data.
+
 See the [changelog](CHANGELOG.md) and [license](LICENSE).
 
 ### Code signing policy

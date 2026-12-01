@@ -10,7 +10,7 @@ using System.Windows.Threading;
 
 namespace Infershot;
 
-internal sealed class Program : Application
+internal sealed partial class Program : Application
 {
     private readonly Native.HookProc hookCallback;
     private nint hook;
@@ -167,12 +167,14 @@ internal sealed class Program : Application
         hook = Native.SetWindowsHookEx(13, hookCallback, Native.GetModuleHandle(0), 0);
         if (hook == 0) throw new Win32Exception();
         tray = new TrayIcon(OpenSettings, OpenHelp, ExitGracefully, Trace);
+        StartUpdateChecks();
         Trace("ready");
         if (showSettingsOnStartup) Dispatcher.BeginInvoke(OpenSettings);
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        StopUpdateChecks();
         if (hook != 0) Native.UnhookWindowsHookEx(hook);
         overlay?.Dispose();
         tray?.Dispose();
