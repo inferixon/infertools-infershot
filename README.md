@@ -97,3 +97,10 @@ delete them. Screenshots, sheets, and files in recovery remain in place.
 Silent setup and uninstall retain your data.
 
 See the [changelog](CHANGELOG.md) and [license](LICENSE).
+
+### Code signing policy
+
+The 2.0 preview is unsigned. We plan to use free code signing provided by [SignPath.io](https://about.signpath.io/), with a certificate from [SignPath Foundation](https://signpath.org/), subject to approval.
+
+- Maintainer, reviewer, and signing approver – [inferixon](https://github.com/inferixon).
+- Privacy – InferShot processes screenshots and annotations locally. It does not send screenshots, settings, or usage data over the network.
