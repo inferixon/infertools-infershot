@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace Infershot;
 
@@ -39,6 +40,7 @@ internal sealed partial class SelectionWindow : Window
     private readonly AnnotationToolbar toolbar;
     private readonly AnnotationHistory history;
     private readonly Typeface typeface;
+    private readonly Dictionary<string, BitmapSource> emojiArtwork = new(StringComparer.Ordinal);
     private Canvas? editorChrome;
     private TextBlock? editorLanguage;
     private TextBox? editor;
@@ -338,9 +340,14 @@ internal sealed partial class SelectionWindow : Window
             Padding = new Thickness(0),
             Template = new ControlTemplate(typeof(TextBox)) { VisualTree = host }
         };
+        var preview = new DrawingVisual();
+        RenderOptions.SetBitmapScalingMode(preview, BitmapScalingMode.HighQuality);
+        var content = new Grid { ClipToBounds = true };
+        content.Children.Add(input);
+        content.Children.Add(new VisualHost(preview) { IsHitTestVisible = false });
         var frame = new Border
         {
-            Child = input,
+            Child = content,
             BorderBrush = ink,
             BorderThickness = new Thickness(1),
             Padding = new Thickness(4, 3, 4, 3),
@@ -365,23 +372,53 @@ internal sealed partial class SelectionWindow : Window
         var languages = InputLanguageManager.Current;
         languages.InputLanguageChanged += OnEditorLanguageChanged;
         SetEditorLanguage(languages.CurrentInputLanguage);
+        AnnotationText? text = null;
+        void DrawPreview()
+        {
+            if (!input.IsLoaded) return;
+            using var drawing = preview.RenderOpen();
+            if (text?.HasEmoji != true || input.Template.FindName("PART_ContentHost", input) is not
+                ScrollViewer { Content: FrameworkElement textView }) return;
+            var position = textView.TranslatePoint(default, input);
+            position.Offset(-input.HorizontalOffset, -input.VerticalOffset);
+            text.Draw(drawing, position);
+        }
         void Measure()
         {
-            var text = LayoutText(input.Text.Length == 0 ? " " : input.Text, font);
-            frame.Width = Math.Min(Math.Max(minimumWidth, Math.Ceiling(text.WidthIncludingTrailingWhitespace) + 14),
+            frame.Width = Math.Min(Math.Max(minimumWidth, Math.Ceiling(text!.Layout.WidthIncludingTrailingWhitespace) + 14),
                 Math.Max(20, surface.Width - origin.X + 5));
             frame.MaxHeight = Math.Max(frame.MinHeight, surface.Height - origin.Y + 4);
             language.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             Canvas.SetLeft(language, Math.Max(0, frame.Width - language.DesiredSize.Width));
             Canvas.SetTop(language, origin.Y >= language.DesiredSize.Height + 6 ? -language.DesiredSize.Height - 2 : 0);
         }
-        input.TextChanged += (_, _) => Measure();
+        void RefreshText()
+        {
+            var hadEmoji = text?.HasEmoji == true;
+            var value = input.Text.Length == 0 ? " " : input.Text;
+            text = new AnnotationText(value, LayoutText(value, font), emojiArtwork);
+            if (hadEmoji != text.HasEmoji)
+            {
+                // Keep the native document and caret while painting the same layout used for export.
+                input.Foreground = text.HasEmoji ? Brushes.Transparent : ink;
+                if (text.HasEmoji) input.SelectionTextBrush = Brushes.Transparent;
+                else input.ClearValue(TextBox.SelectionTextBrushProperty);
+            }
+            Measure();
+            if (hadEmoji || text.HasEmoji)
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, DrawPreview);
+        }
+        input.TextChanged += (_, _) => RefreshText();
+        input.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) =>
+        {
+            if (text?.HasEmoji == true) DrawPreview();
+        }));
         AutomationProperties.SetName(input, "Annotation text");
         Canvas.SetLeft(chrome, origin.X - 5);
         Canvas.SetTop(chrome, origin.Y - 4);
         surface.Children.Add(chrome);
         language.SizeChanged += (_, _) => Measure();
-        Measure();
+        RefreshText();
         Keyboard.Focus(input);
         trace(FormattableString.Invariant($"editor {origin}; focused {input.IsKeyboardFocused}; {font:F1} px"));
     }
@@ -400,7 +437,7 @@ internal sealed partial class SelectionWindow : Window
         var text = editor.Text.Trim();
         if (commit && text.Length != 0)
         {
-            history.Add(TextNote.Rasterize(editorOrigin, LayoutText(text, editor.FontSize),
+            history.Add(TextNote.Rasterize(editorOrigin, new AnnotationText(text, LayoutText(text, editor.FontSize), emojiArtwork),
                 new Rect(0, 0, surface.Width, surface.Height)));
             trace($"text committed {text.Length} chars, {editor.FontSize:F1} px, {editor.FontFamily.Source}");
         }

@@ -10,8 +10,9 @@ namespace Infershot;
 
 internal static class TextNote
 {
-    public static Drawing Rasterize(Point origin, FormattedText layout, Rect desktop)
+    public static Drawing Rasterize(Point origin, AnnotationText noteText, Rect desktop)
     {
+        var layout = noteText.Layout;
         var padding = Math.Ceiling(layout.Baseline);
         var bounds = new Rect(origin.X - padding, origin.Y - padding,
             Math.Ceiling(layout.WidthIncludingTrailingWhitespace) + padding * 2,
@@ -19,8 +20,9 @@ internal static class TextNote
         bounds.Intersect(desktop);
         var visual = new DrawingVisual();
         TextOptions.SetTextRenderingMode(visual, TextRenderingMode.Grayscale);
+        RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.HighQuality);
         using (var drawing = visual.RenderOpen())
-            drawing.DrawText(layout, new Point(origin.X - bounds.X, origin.Y - bounds.Y));
+            noteText.Draw(drawing, new Point(origin.X - bounds.X, origin.Y - bounds.Y));
 
         var bitmap = new RenderTargetBitmap((int)bounds.Width, (int)bounds.Height, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(visual);
