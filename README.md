@@ -16,6 +16,7 @@ an InferShot window to close the open tools and switch to Help.
   arrows, double arrows, rectangles, stamps, and multiline text.
 - The selection and its toolbar stay on the monitor where the drag starts.
 - Choose a color and stroke width. Undo, redo, or clear annotations in the frame.
+- Insert color emoji inline with text, including in saved captures.
 - Save numbered PNG or JPEG files. Clipboard copying starts enabled.
 
 | Action | Default |
@@ -64,7 +65,7 @@ by default.
 
 ## Build and run
 
-InferShot 2.0 uses C# and WPF. On Windows 11 x64, install the .NET SDK pinned in
+InferShot uses C# and WPF. On Windows 11 x64, install the .NET SDK pinned in
 [`global.json`](global.json), then run these commands from the repository root.
 
 ```powershell
@@ -104,7 +105,7 @@ See the [changelog](CHANGELOG.md) and [license](LICENSE).
 
 ### Code signing policy
 
-The 2.0 preview is unsigned. We plan to use free code signing provided by [SignPath.io](https://about.signpath.io/), with a certificate from [SignPath Foundation](https://signpath.org/), subject to approval.
+GitHub installers are currently unsigned.
 
 - Maintainer, reviewer, and signing approver – [inferixon](https://github.com/inferixon).
 - Privacy – InferShot processes screenshots and annotations locally. It does not send screenshots, settings, or usage data over the network.

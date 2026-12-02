@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1
+
+- Added color emoji to text annotations
+- Added notifications for new stable GitHub releases
+
 ## 2.0
 
 - Rewritten in C# with WPF
