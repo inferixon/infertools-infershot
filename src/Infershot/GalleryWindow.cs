@@ -36,7 +36,6 @@ internal sealed class GalleryWindow : Window
     private readonly GalleryButton trash;
     private readonly GalleryButton previous;
     private readonly GalleryButton next;
-    private readonly DispatcherTimer copiedTimer = new() { Interval = TimeSpan.FromMilliseconds(1500) };
     private GalleryScan scan;
     private GalleryOptions filters;
     private GalleryItem[] visible = [];
@@ -152,8 +151,6 @@ internal sealed class GalleryWindow : Window
             e.Handled = true;
         };
         Closing += (_, e) => e.Cancel = Busy;
-        Closed += (_, _) => copiedTimer.Stop();
-        copiedTimer.Tick += (_, _) => SetCopied(false);
         RefreshItems();
     }
 
@@ -238,7 +235,7 @@ internal sealed class GalleryWindow : Window
             if (Busy) return;
             if (!selected.Add(item.File.Path)) selected.Remove(item.File.Path);
             UpdateSelection();
-            SetCopied(false);
+            copySheet.ClearCopied();
             UpdateStatus();
         };
         UpdateSelection();
@@ -258,7 +255,9 @@ internal sealed class GalleryWindow : Window
             Orientation = Orientation.Horizontal, Background = Shell,
             Opacity = 0, IsHitTestVisible = false
         };
-        actions.Children.Add(new GalleryButton("copy", $"Copy {item.File.Name}", () => CopyImage(item), actionSize));
+        var copy = new GalleryButton("copy", $"Copy {item.File.Name}", size: actionSize);
+        copy.Click += (_, _) => CopyImage(item, copy);
+        actions.Children.Add(copy);
         actions.Children.Add(new GalleryButton("trash", $"Delete {item.File.Name}", () => DeleteOne(item), actionSize));
         Grid.SetColumn(actions, 1);
         header.Children.Add(actions);
@@ -357,7 +356,7 @@ internal sealed class GalleryWindow : Window
             if (all) selected.Remove(item.File.Path);
             else selected.Add(item.File.Path);
         }
-        SetCopied(false);
+        copySheet.ClearCopied();
         RefreshItems();
     }
 
@@ -370,7 +369,7 @@ internal sealed class GalleryWindow : Window
             await Task.Run(() => CaptureSettings.SaveGalleryMode(configPath, showSheets));
             filters = filters with { ShowSheets = showSheets };
             page = 0;
-            SetCopied(false);
+            copySheet.ClearCopied();
             RefreshItems();
         }, "Save gallery view");
     }
@@ -392,23 +391,21 @@ internal sealed class GalleryWindow : Window
         Title = $"{WindowBrand.ManagerTitle} – {count} selected / {visible.Length} captures";
     }
 
-    private void SetCopied(bool copied)
-    {
-        copiedTimer.Stop();
-        copySheet.SetIcon(copied ? "copied" : "copy", copied ? "Sheet copied" : "Copy sheet");
-        if (copied) copiedTimer.Start();
-    }
-
-    private async void CopyImage(GalleryItem item)
+    private async void CopyImage(GalleryItem item, GalleryButton button)
     {
         if (Busy) return;
-        await RunAction(async () => await CaptureOutput.CopyAsync(await Task.Run(item.FullImage)), "Copy image");
+        button.ClearCopied();
+        await RunAction(async () =>
+        {
+            await CaptureOutput.CopyAsync(await Task.Run(item.FullImage));
+            button.ShowCopied($"{item.File.Name} copied");
+        }, "Copy image");
     }
 
     private async void CopySheet()
     {
         if (Busy) return;
-        SetCopied(false);
+        copySheet.ClearCopied();
         var items = Picked();
         if (items.Length == 0) return;
         await RunAction(async () =>
@@ -423,7 +420,7 @@ internal sealed class GalleryWindow : Window
             if (filters.ShowSheets) page = 0;
             await ReloadItems();
             await CaptureOutput.CopySavedAsync(image, path);
-            SetCopied(true);
+            copySheet.ShowCopied("Sheet copied");
         }, "Copy sheet");
     }
 
@@ -460,7 +457,7 @@ internal sealed class GalleryWindow : Window
             }
             finally
             {
-                SetCopied(false);
+                copySheet.ClearCopied();
                 await ReloadItems();
             }
         }, $"Delete images. Recovery folder: {GalleryStorage.RecoveryFolder}");

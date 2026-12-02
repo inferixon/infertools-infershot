@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
+using System.Windows.Threading;
 
 namespace Infershot;
 
@@ -32,8 +33,10 @@ internal sealed class GalleryButton : Button
     private static readonly Dictionary<string, DrawingImage> Icons = new();
     private static readonly Brush IconInk = Brush("#9cbad4");
     private readonly Image glyph;
+    private DispatcherTimer? copiedTimer;
+    private string? copyLabel;
 
-    public GalleryButton(string icon, string label, Action click, int size = 28, int? glyphSize = null)
+    public GalleryButton(string icon, string label, Action? click = null, int size = 28, int? glyphSize = null)
     {
         Width = Height = size;
         Cursor = Cursors.Hand;
@@ -43,10 +46,31 @@ internal sealed class GalleryButton : Button
         glyph = new Image { Width = glyphSize ?? size - 6, Height = glyphSize ?? size - 6, Stretch = Stretch.Uniform };
         Content = glyph;
         SetIcon(icon, label);
-        Click += (_, _) => click();
+        if (click is not null) Click += (_, _) => click();
         MouseEnter += (_, _) => Refresh();
         MouseLeave += (_, _) => Refresh();
         IsEnabledChanged += (_, _) => Refresh();
+    }
+
+    public void ShowCopied(string label)
+    {
+        if (copiedTimer is null)
+        {
+            copyLabel = AutomationProperties.GetName(this);
+            copiedTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
+            copiedTimer.Tick += (_, _) => ClearCopied();
+            Unloaded += (_, _) => ClearCopied();
+        }
+        copiedTimer.Stop();
+        SetIcon("copied", label);
+        copiedTimer.Start();
+    }
+
+    public void ClearCopied()
+    {
+        if (copiedTimer?.IsEnabled != true) return;
+        copiedTimer.Stop();
+        SetIcon("copy", copyLabel!);
     }
 
     public void SetIcon(string icon, string label)
