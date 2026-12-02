@@ -42,8 +42,8 @@ use `Ctrl+right-click` to start and a right click to place the tip.
 ## Screenshot Manager
 
 Browse captures and sheets, select images, and copy a contact sheet or export
-a ZIP. Double-click the filename inside a thumbnail to rename it. Copy buttons
-show a checkmark after a successful copy. **Copy sheet** also saves a numbered
+a ZIP. Double-click the filename inside a thumbnail to rename it.
+**Copy sheet** also saves a numbered
 `ScreenSheet-*` file in the screenshot folder using the configured image format.
 The main trash button acts on the current selection. Deleted images move to
 `%LOCALAPPDATA%\Infershot\Trash` for recovery.
