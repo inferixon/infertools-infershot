@@ -3,9 +3,9 @@
 ## 2.0
 
 - Rewritten in C# with WPF
-- Added Settings and Help (F1)
+- Added Settings and Help
 - Added toolbar customization
-- Added a Windows installer and notifications for new releases
+- Added a Windows installer
 
 ## 1.5
 
