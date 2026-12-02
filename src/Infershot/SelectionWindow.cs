@@ -185,7 +185,7 @@ internal sealed partial class SelectionWindow : Window
             var mode = HitTest(point);
             Cursor = mode switch
             {
-                Drag.Move => tool == Tool.Text ? Cursors.IBeam : tool == Tool.None ? Cursors.SizeAll : Cursors.Cross,
+                Drag.Move => tool == Tool.None ? Cursors.SizeAll : Cursors.Cross,
                 Drag.North or Drag.South => Cursors.SizeNS,
                 Drag.West or Drag.East => Cursors.SizeWE,
                 (Drag.North | Drag.West) or (Drag.South | Drag.East) => Cursors.SizeNWSE,
@@ -332,6 +332,7 @@ internal sealed partial class SelectionWindow : Window
             HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
             VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
             Background = Brushes.Transparent,
+            Cursor = Cursors.IBeam,
             Foreground = ink,
             CaretBrush = ink,
             FontFamily = settings.Font,
