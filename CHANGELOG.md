@@ -5,10 +5,7 @@
 - Rewritten in C# with WPF
 - Added Settings and Help (F1)
 - Added toolbar customization
-- Added custom image and color emoji stamps
-- Added a Windows installer
-- Added color emoji to text annotations
-- Added notifications for new stable GitHub releases
+- Added a Windows installer and notifications for new releases
 
 ## 1.5
 
