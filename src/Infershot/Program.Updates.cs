@@ -5,6 +5,7 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -80,7 +81,7 @@ internal sealed partial class Program
     {
         var dialog = new Window
         {
-            Title = "InferShot • Update", Width = 390, SizeToContent = SizeToContent.Height,
+            Title = "InferShot • Update", SizeToContent = SizeToContent.WidthAndHeight,
             WindowStartupLocation = WindowStartupLocation.CenterScreen, WindowStyle = WindowStyle.None,
             ResizeMode = ResizeMode.NoResize, ShowActivated = false, UseLayoutRounding = true,
             FontFamily = UiTypography.Font, FontSize = 13,
@@ -100,16 +101,14 @@ internal sealed partial class Program
         heading.MouseLeftButtonDown += (_, _) => dialog.DragMove();
         header.Children.Add(heading);
 
-        var content = new StackPanel { Margin = new Thickness(20, 16, 20, 16) };
+        var content = new StackPanel { Margin = new Thickness(16, 16, 16, 12) };
         content.Children.Add(new TextBlock { Text = $"InferShot {update.Version} is available.", TextWrapping = TextWrapping.Wrap });
-        var actions = new StackPanel
+        var actions = new UniformGrid
         {
-            Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
-            Margin = new Thickness(0, 16, 0, 0)
+            Rows = 1, Margin = new Thickness(0, 12, 0, 0)
         };
         var later = CreateUpdateAction("Later");
         var open = CreateUpdateAction("Open on GitHub");
-        open.Margin = new Thickness(10, 0, 0, 0);
         later.Click += (_, _) => dialog.Close();
         open.Click += (_, _) =>
         {
@@ -146,7 +145,6 @@ internal sealed partial class Program
     {
         var button = new Button
         {
-            MinWidth = 76,
             MinHeight = 32,
             Content = new TextBlock { Text = label, Margin = new Thickness(10, 5, 10, 5) }
         };
