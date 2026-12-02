@@ -39,7 +39,7 @@
                     <TextBlock x:Name="CaptureKeys"/>
                     <TextBlock>Choose a color and width before drawing. Drag with Freehand. With Line, Arrow, Double Arrow, or Rectangle, drag or click two points. Click to place an X, question mark, repair stamp, or custom stamp. Drag to size it.</TextBlock>
                     <TextBlock x:Name="MouseKeys"/>
-                    <TextBlock>Choose <Bold>T</Bold> and click to use the configured text size, or drag a taller box for larger text. Press <Bold>Enter</Bold> for a new line and <Bold>Ctrl + Enter</Bold> to place the comment.</TextBlock>
+                    <TextBlock>Choose <Bold>T</Bold> and click to use the configured text size, or drag a taller box for larger text. Paste emoji inline with your text. Emoji stay in color when you save the screenshot. Press <Bold>Enter</Bold> for a new line and <Bold>Ctrl + Enter</Bold> to place the comment.</TextBlock>
                     <TextBlock x:Name="EditKeys"/>
 
                     <TextBlock Style="{StaticResource SectionTitle}" AutomationProperties.HeadingLevel="Level1">Screenshot Manager</TextBlock>
