@@ -4,6 +4,11 @@ InferShot is a Windows 11 screenshot tool for code review, design feedback,
 and bug reports. Press **PrintScreen**, select a region, and mark up what needs
 attention before you save or share it.
 
+[Download InferShot 2.0 for Windows 11 x64](https://github.com/inferixon/infertools-infershot/releases/download/v2.0/Infershot-Setup-2.0-x64.exe).
+The unsigned installer runs for the current Windows user without administrator
+rights. The [v2.0 release page](https://github.com/inferixon/infertools-infershot/releases/tag/v2.0)
+has the release notes and installer SHA-256.
+
 Right-click the InferShot tray icon and choose **Help** for the in-app guide
 to capture, annotation, Screenshot Manager, and Settings. Press **F1** inside
 an InferShot window to close the open tools and switch to Help.
@@ -37,9 +42,10 @@ use `Ctrl+right-click` to start and a right click to place the tip.
 ## Screenshot Manager
 
 Browse captures and sheets, select images, and copy a contact sheet or export
-a ZIP. Double-click the filename inside a thumbnail to rename it. The main trash
-button acts on the current selection. **Copy sheet** also saves a numbered `ScreenSheet-*.png` in the
-screenshot folder. Deleted images move to
+a ZIP. Double-click the filename inside a thumbnail to rename it. Copy buttons
+show a checkmark after a successful copy. **Copy sheet** also saves a numbered
+`ScreenSheet-*` file in the screenshot folder using the configured image format.
+The main trash button acts on the current selection. Deleted images move to
 `%LOCALAPPDATA%\Infershot\Trash` for recovery.
 
 ![Screenshot Manager with thumbnail filenames and quick Copy and Delete actions](assets/infershot-manager.png)
