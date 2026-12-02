@@ -5,7 +5,6 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -101,14 +100,30 @@ internal sealed partial class Program
         heading.MouseLeftButtonDown += (_, _) => dialog.DragMove();
         header.Children.Add(heading);
 
-        var content = new StackPanel { Margin = new Thickness(16, 16, 16, 12) };
-        content.Children.Add(new TextBlock { Text = $"InferShot {update.Version} is available.", TextWrapping = TextWrapping.Wrap });
-        var actions = new UniformGrid
+        var content = new StackPanel { Margin = new Thickness(0, 16, 0, 12) };
+        content.Children.Add(new TextBlock
         {
-            Rows = 1, Margin = new Thickness(0, 12, 0, 0)
+            Text = $"InferShot {update.Version} is available",
+            TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(16, 0, 16, 0)
+        });
+        const int actionPadding = 6;
+        var actions = new Grid
+        {
+            Margin = new Thickness(actionPadding, 12, actionPadding, 0),
+            ColumnDefinitions =
+            {
+                new() { MinWidth = 12 },
+                new() { Width = GridLength.Auto },
+                new() { MinWidth = 12 },
+                new() { Width = GridLength.Auto },
+                new() { MinWidth = 12 }
+            }
         };
-        var later = CreateUpdateAction("Later");
-        var open = CreateUpdateAction("Open on GitHub");
+        var later = CreateUpdateAction("Later", actionPadding);
+        var open = CreateUpdateAction("Open on GitHub", actionPadding);
+        Grid.SetColumn(later, 1);
+        Grid.SetColumn(open, 3);
         later.Click += (_, _) => dialog.Close();
         open.Click += (_, _) =>
         {
@@ -141,12 +156,12 @@ internal sealed partial class Program
         Trace($"update available {update.Version}");
     }
 
-    private static Button CreateUpdateAction(string label)
+    private static Button CreateUpdateAction(string label, int horizontalPadding)
     {
         var button = new Button
         {
             MinHeight = 32,
-            Content = new TextBlock { Text = label, Margin = new Thickness(10, 5, 10, 5) }
+            Content = new TextBlock { Text = label, Margin = new Thickness(horizontalPadding, 5, horizontalPadding, 5) }
         };
         if (SystemParameters.HighContrast) return button;
 
