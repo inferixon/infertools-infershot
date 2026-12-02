@@ -1,10 +1,5 @@
 # Changelog
 
-## 2.1
-
-- Added color emoji to text annotations
-- Added notifications for new stable GitHub releases
-
 ## 2.0
 
 - Rewritten in C# with WPF
@@ -12,6 +7,8 @@
 - Added toolbar customization
 - Added custom image and color emoji stamps
 - Added a Windows installer
+- Added color emoji to text annotations
+- Added notifications for new stable GitHub releases
 
 ## 1.5
 
