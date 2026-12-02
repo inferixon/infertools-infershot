@@ -10,7 +10,7 @@ namespace Infershot;
 internal sealed class GalleryButton : Button
 {
     private static readonly ControlTemplate Skin = ButtonSkin();
-    private static readonly DropShadowEffect Glow = CreateGlow();
+    internal static readonly DropShadowEffect Glow = CreateGlow();
     private static readonly Dictionary<string, Geometry> Glyphs = new()
     {
         ["copy"] = Geometry.Parse("M8,8 H20 V21 H8 Z M16,8 V3 H3 V16 H8"),

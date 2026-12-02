@@ -5,6 +5,7 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -106,11 +107,9 @@ internal sealed partial class Program
             Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new Thickness(0, 16, 0, 0)
         };
-        var later = new Button { Content = "Later", MinWidth = 76, Padding = new Thickness(10, 5, 10, 5) };
-        var open = new Button
-        {
-            Content = "Open on GitHub", Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(10, 0, 0, 0)
-        };
+        var later = CreateUpdateAction("Later");
+        var open = CreateUpdateAction("Open on GitHub");
+        open.Margin = new Thickness(10, 0, 0, 0);
         later.Click += (_, _) => dialog.Close();
         open.Click += (_, _) =>
         {
@@ -135,11 +134,36 @@ internal sealed partial class Program
         dialog.Content = new Border { BorderBrush = chrome, BorderThickness = new Thickness(1), Child = layout };
         dialog.PreviewKeyDown += (_, e) =>
         {
-            if (e.Key != System.Windows.Input.Key.Escape) return;
+            if (e.Key != Key.Escape) return;
             e.Handled = true;
             dialog.Close();
         };
         dialog.Show();
         Trace($"update available {update.Version}");
+    }
+
+    private static Button CreateUpdateAction(string label)
+    {
+        var button = new Button
+        {
+            MinWidth = 76,
+            MinHeight = 32,
+            Content = new TextBlock { Text = label, Margin = new Thickness(10, 5, 10, 5) }
+        };
+        if (SystemParameters.HighContrast) return button;
+
+        var style = new Style(typeof(Button));
+        style.Setters.Add(new Setter(Control.ForegroundProperty, GalleryButton.Brush("#9CBAD4")));
+        var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        hover.Setters.Add(new Setter(Control.ForegroundProperty, GalleryButton.Brush("#EEF4FB")));
+        hover.Setters.Add(new Setter(UIElement.EffectProperty, GalleryButton.Glow));
+        style.Triggers.Add(hover);
+
+        button.Background = Brushes.Transparent;
+        button.BorderThickness = new Thickness(0);
+        button.Cursor = Cursors.Hand;
+        button.Template = GalleryButton.ButtonSkin();
+        button.Style = style;
+        return button;
     }
 }
