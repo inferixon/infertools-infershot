@@ -4,9 +4,9 @@ InferShot is a Windows 11 screenshot tool for code review, design feedback,
 and bug reports. Press **PrintScreen**, select a region, and mark up what needs
 attention before you save or share it.
 
-[Download InferShot 2.0 for Windows 11 x64](https://github.com/inferixon/infertools-infershot/releases/download/2.0/Infershot-Setup-2.0-x64.exe).
+[Download InferShot 2.1 for Windows 11 x64](https://github.com/inferixon/infertools-infershot/releases/download/v2.1/Infershot-Setup-2.1-x64.exe).
 The unsigned installer runs for the current user without administrator rights.
-The [installer release page](https://github.com/inferixon/infertools-infershot/releases/tag/2.0)
+The [installer release page](https://github.com/inferixon/infertools-infershot/releases/tag/v2.1)
 includes the SHA-256 checksum and a command to verify the installer provenance.
 
 Right-click the InferShot tray icon and choose **Help** for the in-app guide
@@ -86,7 +86,7 @@ a per-user installer with [Inno Setup 6.7.4](https://jrsoftware.org/isdl.php).
 .\scripts\build-release.ps1 -OutputDirectory .\out\installer -InnoCompiler 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
 ```
 
-Release versions use `major.minor` as recorded in [VERSION](VERSION). Use a
+Release versions use `major.minor` as recorded in [VERSION](VERSION). GitHub tags use `v<major.minor>`. Use a
 new output directory. The script builds an unsigned installer and prints its
 SHA-256.
 
