@@ -2,7 +2,7 @@
 
 ## Supported version
 
-Security fixes target the latest stable release, currently InferShot 2.0.
+Security fixes target the [latest stable release](https://github.com/inferixon/infertools-infershot/releases/latest).
 
 ## Report a vulnerability
 
