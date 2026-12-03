@@ -4,10 +4,9 @@ InferShot is a Windows 11 screenshot tool for code review, design feedback,
 and bug reports. Press **PrintScreen**, select a region, and mark up what needs
 attention before you save or share it.
 
-[Download InferShot 2.0 for Windows 11 x64](https://github.com/inferixon/infertools-infershot/releases/download/v2.0/Infershot-Setup-2.0-x64.exe).
-The unsigned installer runs for the current Windows user without administrator
-rights. The [v2.0 release page](https://github.com/inferixon/infertools-infershot/releases/tag/v2.0)
-has the release notes and installer SHA-256.
+The next Windows 11 x64 installer will be available on
+[GitHub Releases](https://github.com/inferixon/infertools-infershot/releases)
+with release notes and its SHA-256 checksum.
 
 Right-click the InferShot tray icon and choose **Help** for the in-app guide
 to capture, annotation, Screenshot Manager, and Settings. Press **F1** inside
