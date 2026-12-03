@@ -107,7 +107,8 @@ The standalone app checks GitHub for stable releases in the background. When a
 newer Windows installer is available, a window can open its release page in
 your browser. The check sends no screenshots, settings, or usage data.
 
-See the [changelog](CHANGELOG.md) and [license](LICENSE).
+See the [changelog](CHANGELOG.md), [license](LICENSE), and
+[security policy](SECURITY.md).
 
 ### Code signing policy
 
