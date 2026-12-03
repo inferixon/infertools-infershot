@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0
+## 2.1
 
 - Rewritten in C# with WPF
 - Added Settings and Help
