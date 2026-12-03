@@ -10,6 +10,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
@@ -60,7 +61,6 @@ internal partial class SettingsWindow : Window
         InitializeComponent();
         Title = WindowBrand.SettingsTitle;
         FontFamily = UiTypography.Font;
-        MaxHeight = Math.Max(MinHeight, SystemParameters.WorkArea.Height - 30);
         if (SystemParameters.HighContrast)
         {
             Resources["Shell"] = SystemColors.WindowBrush;
@@ -81,6 +81,7 @@ internal partial class SettingsWindow : Window
             if (Busy) return;
             e.Handled = true;
             DragMove();
+            FitSelectedPage();
         };
 
         var capture = Page("Capture");
@@ -164,6 +165,7 @@ internal partial class SettingsWindow : Window
             FitSelectedPage();
         };
         Loaded += (_, _) => FitSelectedPage();
+        SizeChanged += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, KeepInWorkArea);
         DpiChanged += (_, _) => Dispatcher.BeginInvoke(FitSelectedPage);
         Closing += (_, e) => e.Cancel = Busy;
     }
@@ -173,7 +175,8 @@ internal partial class SettingsWindow : Window
         if (!IsLoaded) return;
         var handle = new WindowInteropHelper(this).Handle;
         var area = Forms.Screen.FromHandle(handle).WorkingArea;
-        var scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var scale = dpi.DpiScaleX;
         var unconstrained = new Size(double.PositiveInfinity, double.PositiveInfinity);
         var width = 30.0; // SettingsFrame border and outer grid margins.
         foreach (TabItem tab in Pages.Items)
@@ -196,14 +199,23 @@ internal partial class SettingsWindow : Window
         }
 
         MaxWidth = area.Width / scale;
+        MaxHeight = area.Height / dpi.DpiScaleY;
         SettingsFrame.Width = Math.Min(width, MaxWidth);
         SizeToContent = SizeToContent.WidthAndHeight;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, KeepInWorkArea);
+    }
+
+    private void KeepInWorkArea()
+    {
+        if (!IsVisible) return;
+        var handle = new WindowInteropHelper(this).Handle;
         if (Native.GetWindowRect(handle, out var bounds))
         {
-            var pixels = (int)Math.Ceiling(SettingsFrame.Width * scale);
-            var rightmost = Math.Max(area.Left, area.Right - pixels);
-            var left = Math.Clamp(bounds.Left, area.Left, rightmost);
-            if (left != bounds.Left) Native.SetWindowPos(handle, 0, left, bounds.Top, 0, 0, 0x0015);
+            var area = Forms.Screen.FromHandle(handle).WorkingArea;
+            var left = Math.Clamp(bounds.Left, area.Left, Math.Max(area.Left, area.Right - (bounds.Right - bounds.Left)));
+            var top = Math.Clamp(bounds.Top, area.Top, Math.Max(area.Top, area.Bottom - (bounds.Bottom - bounds.Top)));
+            if (left != bounds.Left || top != bounds.Top)
+                Native.SetWindowPos(handle, 0, left, top, 0, 0, 0x0015);
         }
     }
 
@@ -238,7 +250,6 @@ internal partial class SettingsWindow : Window
             Header = title,
             Content = new ScrollViewer
             {
-                MaxHeight = Math.Max(120, MaxHeight - 118),
                 VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 Content = stack
