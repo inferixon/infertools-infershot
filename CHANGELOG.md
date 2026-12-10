@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2 (unreleased)
+
+- Improved app icon contrast on light backgrounds
+
 ## 2.1
 
 - Rewritten in C# with WPF
