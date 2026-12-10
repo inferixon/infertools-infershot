@@ -34,6 +34,7 @@ internal partial class SettingsWindow : Window
     private readonly TextBlock preview;
     private readonly StackPanel hotkeysPage;
     private readonly List<Color> palette;
+    private readonly int strokeChoices;
     private readonly StackPanel toolbarPage;
     private readonly Canvas swatches = new();
     private readonly GalleryButton addColor;
@@ -137,8 +138,9 @@ internal partial class SettingsWindow : Window
         fontSize.ValueChanged += (_, _) => RefreshPreview();
 
         toolbarPage = Page("Toolbar icons");
-        BuildToolbarEditor(toolbarPage, settings.Toolbar);
+        strokeChoices = settings.Markup.Widths.Length;
         palette = settings.Markup.Colors.Select(brush => brush.Color).ToList();
+        BuildToolbarEditor(toolbarPage, settings.Toolbar);
         addColor = new GalleryButton("add-color", "Add color", AddColor, 32);
         toolbarPage.Children.Add(new Border { Margin = new Thickness(0, 14, 0, 0), Child = swatches });
         RefreshSwatches();
@@ -222,7 +224,8 @@ internal partial class SettingsWindow : Window
     private static void ArrangeEditorRows(Canvas panel, double available, double pitch, double rowHeight,
         double lastButtonExtra = 0)
     {
-        var rows = ToolbarRows.Fit(panel.Children.Count, ToolbarRows.FitColumns(available - lastButtonExtra, pitch));
+        var columns = Math.Min(20, ToolbarRows.FitColumns(available - lastButtonExtra, pitch));
+        var rows = ToolbarRows.Fit(panel.Children.Count, columns);
         var index = 0;
         var width = 0.0;
         for (var row = 0; row < rows.RowCount; row++)
@@ -310,6 +313,7 @@ internal partial class SettingsWindow : Window
 
     private void AddColor()
     {
+        if (!CanAddToolbarIcon) return;
         using var dialog = new Forms.ColorDialog { FullOpen = true };
         if (dialog.ShowDialog(new DialogOwner(new WindowInteropHelper(this).Handle)) != Forms.DialogResult.OK) return;
         palette.Add(Color.FromRgb(dialog.Color.R, dialog.Color.G, dialog.Color.B));
@@ -342,6 +346,7 @@ internal partial class SettingsWindow : Window
             if (index == focusIndex) tile.Focus();
         }
         swatches.Children.Add(addColor);
+        RefreshToolbarAddButtons();
         FitSelectedPage();
         RefreshPreview();
         DraftChanged();

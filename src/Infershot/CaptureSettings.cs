@@ -262,7 +262,10 @@ internal sealed record GalleryOptions(int Limit, bool ShowSheets)
     public bool Includes(bool sheet) => sheet == ShowSheets;
 }
 
-internal sealed record ToolbarOptions(IReadOnlyList<ToolbarTool> Ordered, IReadOnlySet<string> Enabled);
+internal sealed record ToolbarOptions(IReadOnlyList<ToolbarTool> Ordered, IReadOnlySet<string> Enabled)
+{
+    internal const int MaxIcons = 128;
+}
 
 internal sealed record ToolbarTool(Tool Kind, string Id, string Name, string? Symbol = null, StampImage? Image = null)
 {

@@ -105,7 +105,7 @@ def exercise(executable, work, fixture):
         wait_for(lambda: U.GetForegroundWindow() == window and
                  12 <= (pixel_at(*at(10, 10)) & 255) <= 23, "capture visible")
         time.sleep(.15)
-        drag(at(50, 90), at(480, 335))
+        drag(at(50, 90), at(900, 335))
         wait_for(lambda: pixel_at(*at(50, 90)) == 0xffd400, "capture frame")
         if with_text:
             # Eight shape/tool buttons remain after freehand is hidden.
@@ -125,7 +125,7 @@ def exercise(executable, work, fixture):
         wait_for(output.exists, "capture saved with configured shortcut and format")
         wait_for(lambda: not U.IsWindowVisible(window), "capture window closed")
         with Image.open(output) as image:
-            assert image.format == "JPEG" and image.size == (430, 245)
+            assert image.format == "JPEG" and image.size == (850, 245)
             if with_text:
                 note = note_bitmap(image)
                 pixels = note.get_flattened_data() if hasattr(note, "get_flattened_data") else note.getdata()

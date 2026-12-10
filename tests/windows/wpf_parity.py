@@ -384,7 +384,7 @@ def run_case(name, executable, work, fixture, exercise=None):
         data["text"]["font_size"] = 36
         config.write_text(json.dumps(data), encoding="utf-8")
         overlay_times.append(open_capture())
-        drag(at(42, 87), at(755, 535))
+        drag(at(42, 87), at(805, 535))
         drag(at(42 + 8 * 42 + 17, 87 - 25))
         drag(at(110, 154))
         unicode_text("CANCEL")

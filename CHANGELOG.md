@@ -3,6 +3,7 @@
 ## 2.2 (unreleased)
 
 - Improved app icon contrast on light backgrounds
+- Balanced toolbar rows to fit the capture area and Settings
 
 ## 2.1
 

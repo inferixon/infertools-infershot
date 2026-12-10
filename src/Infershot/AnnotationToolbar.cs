@@ -36,18 +36,23 @@ internal sealed class AnnotationToolbar : Canvas
     private Rect placedSelection;
     private Rect placedMonitor;
     private Size layoutSize;
+    private bool singleRow;
     private int page;
 
     public AnnotationToolbar(MarkupOptions options, ToolbarOptions layout, Func<ToolbarTool?> selectedTool,
         Func<int> selectedColor, Func<int> selectedWidth, Action<ToolbarTool> selectTool, Action<int> selectColor,
         Action<int> selectWidth, Action undo, Action redo, Action erase, Func<bool> canUndo, Func<bool> canRedo)
     {
-        var tools = layout.Ordered.Where(tool => layout.Enabled.Contains(tool.Id)).ToArray();
+        var enabled = layout.Ordered.Where(tool => layout.Enabled.Contains(tool.Id)).ToArray();
+        var coreTools = enabled.Count(tool => tool.Kind != Tool.CustomStamp);
+        var colorCount = Math.Min(options.Colors.Length, ToolbarOptions.MaxIcons - coreTools - options.Widths.Length);
+        var stampBudget = ToolbarOptions.MaxIcons - coreTools - options.Widths.Length - colorCount;
+        var tools = enabled.Where(tool => tool.Kind != Tool.CustomStamp || stampBudget-- > 0).ToArray();
         var firstAction = Array.FindIndex(tools, tool => tool.IsAction);
         if (firstAction < 0) firstAction = tools.Length;
         foreach (var tool in tools.Take(firstAction)) AddTool(tool);
 
-        for (var index = 0; index < options.Colors.Length; index++)
+        for (var index = 0; index < colorCount; index++)
         {
             var colorIndex = index;
             var color = options.Colors[index];
@@ -96,14 +101,18 @@ internal sealed class AnnotationToolbar : Canvas
         Refresh();
     }
 
-    private void LayoutButtons(Size available)
+    private void LayoutButtons(double selectionWidth, Size available)
     {
-        if (layoutSize == available) return;
-        layoutSize = available;
         var extraActionGap = actionIndex > 0 && actionIndex < entries.Count ? ActionGap - Gap : 0;
-        var columns = ToolbarRows.FitColumns(available.Width - Gap - extraActionGap, ButtonSize + Gap);
-        var rowLimit = Math.Clamp((int)((available.Height + Gap) / (ButtonSize + Gap)), 1, 3);
-        var capacity = Math.Max(2, columns * rowLimit);
+        var fullWidth = entries.Count * (ButtonSize + Gap) - Gap + extraActionGap;
+        var fitsSelection = entries.Count <= 1 || selectionWidth >= fullWidth;
+        if (layoutSize == available && singleRow == fitsSelection) return;
+        layoutSize = available;
+        singleRow = fitsSelection;
+
+        // Page only when two rows of full-size buttons would exceed the monitor.
+        var columns = ToolbarRows.FitColumns(available.Width + Gap - extraActionGap, ButtonSize + Gap);
+        var capacity = singleRow ? Math.Max(2, entries.Count) : Math.Max(2, columns * 2);
         var paged = entries.Count > capacity;
         var pageSize = capacity - 1;
         page = paged ? page % ((entries.Count - 1) / pageSize + 1) : 0;
@@ -113,13 +122,19 @@ internal sealed class AnnotationToolbar : Canvas
             entries[i].Slot.Visibility = i >= first && i < first + count ? Visibility.Visible : Visibility.Collapsed;
         more.Visibility = paged ? Visibility.Visible : Visibility.Collapsed;
 
-        var rows = ToolbarRows.Fit(count + (paged ? 1 : 0), columns);
+        var visibleCount = count + (paged ? 1 : 0);
+        var rows = new ToolbarRows(visibleCount, visibleCount switch
+        {
+            0 => 0,
+            1 => 1,
+            _ => singleRow ? 1 : 2
+        });
         var index = first;
         var widest = 0;
         for (var row = 0; row < rows.RowCount; row++)
         {
             var x = 0;
-            var rowCount = rows.InRow(row);
+            var rowCount = rows.InRow(row, extraFirst: false);
             for (var column = 0; column < rowCount; column++, index++)
             {
                 var isMore = index == first + count;
@@ -139,7 +154,7 @@ internal sealed class AnnotationToolbar : Canvas
     {
         placedSelection = selection;
         placedMonitor = monitor;
-        LayoutButtons(monitor.Size);
+        LayoutButtons(selection.Width, monitor.Size);
         var scale = Math.Min(1, Math.Min(monitor.Width / Math.Max(1, Width), monitor.Height / Height));
         if (scale == 1) RenderTransform = Transform.Identity;
         else if (RenderTransform is not ScaleTransform current || current.ScaleX != scale)

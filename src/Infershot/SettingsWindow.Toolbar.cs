@@ -19,6 +19,14 @@ internal partial class SettingsWindow
     private readonly Canvas toolIcons = new();
     private Button addTool = null!;
 
+    private bool CanAddToolbarIcon => toolOrder.Count + palette.Count + strokeChoices < ToolbarOptions.MaxIcons;
+
+    private void RefreshToolbarAddButtons()
+    {
+        addTool.IsEnabled = CanAddToolbarIcon;
+        if (addColor is not null) addColor.IsEnabled = CanAddToolbarIcon;
+    }
+
     private void BuildToolbarEditor(Panel page, ToolbarOptions toolbar)
     {
         toolOrder.AddRange(toolbar.Ordered);
@@ -62,6 +70,7 @@ internal partial class SettingsWindow
             if (entry.Id == focusId) button.Focus();
         }
         toolIcons.Children.Add(addTool);
+        RefreshToolbarAddButtons();
         FitSelectedPage();
         DraftChanged();
     }
@@ -126,6 +135,7 @@ internal partial class SettingsWindow
 
     private void AddStamp()
     {
+        if (!CanAddToolbarIcon) return;
         var dialog = new Window
         {
             Owner = this, Title = "InferShot • Custom Stamp", WindowStartupLocation = WindowStartupLocation.CenterOwner,
